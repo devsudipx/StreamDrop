@@ -59,6 +59,7 @@ h2{font-size:20px;font-weight:600;margin-right:auto}
 h3{font-size:14px;font-weight:600;line-height:1.35}
 .info p{color:var(--mute);font-size:12px}
 .info .next{color:var(--text)}
+.mark{background:none;border:0;color:var(--mute);font-size:11px;text-decoration:underline;text-align:left;margin-top:6px}
 [hidden]{display:none}
 .info .count{font-family:'Geist Mono',monospace}.info .count.up{color:var(--amber)}
 .actions{display:flex;gap:6px;margin-top:auto;padding-top:8px}
@@ -112,13 +113,13 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:20px 0 32px;colo
     <h2 id="heading"></h2>
     <button class="btn" id="view">Ongoing series</button>
     <select id="platform" aria-label="Platform"></select>
-    <select id="lang" aria-label="Original language"></select>
+    <select id="lang" aria-label="Language"></select>
     <input id="search" type="search" placeholder="Is month me search karo">
   </div>
   <div id="status"></div>
   <main id="grid"></main>
 
-  <footer>This product uses the TMDB API but is not endorsed or certified by TMDB. Anime data: AniList. Streaming availability: JustWatch. Language filter original language ke hisaab se hai.</footer>
+  <footer>This product uses the TMDB API but is not endorsed or certified by TMDB. Anime data: AniList. Streaming availability: JustWatch. Anime ka Hindi dub filter ek list (hindi.json) se chalta hai.</footer>
 </div>
 
 <dialog id="settings">

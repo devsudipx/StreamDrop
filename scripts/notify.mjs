@@ -18,6 +18,7 @@ const results = await Promise.allSettled([
 const items = results.flatMap(r => r.status === 'fulfilled' ? r.value : []);
 const failed = results.filter(r => r.status === 'rejected').map(r => r.reason.message);
 
+const isHindi = SD.hindiMatcher(JSON.parse(readFileSync(new URL('../hindi.json', import.meta.url))));
 const line = i => `• ${i.title} — ${i.sub}` + (i.provider ? ` (${i.provider})` : '') +
   (i.at ? ` @ ${new Date(i.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : '');
 const top = list => list.sort((a, b) => b.pop - a.pop).slice(0, 5).map(line);
@@ -28,7 +29,7 @@ const msg = [
   ...section('⭐ Tumhari watchlist — aaj', items.filter(i => follows.has(i.follow) && i.date === today).map(line)),
   ...section('⏰ Watchlist — kal', items.filter(i => follows.has(i.follow) && i.date === tomorrow).map(line)),
   ...SD.SECTIONS.flatMap(([k, name]) => section(`${name} aaj`,
-    top(items.filter(i => SD.section(i) === k && i.date === today && (k !== 'series' || i.platforms.length))))),
+    top(items.filter(i => SD.section(i) === k && i.date === today && (!SD.isAnime(i) || isHindi(i)) && (k !== 'series' || i.platforms.length))))),
   ...(failed.length ? [`\n⚠️ Load error: ${failed.join(', ')}`] : []),
 ].join('\n').slice(0, 4000);
 

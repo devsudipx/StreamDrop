@@ -176,7 +176,7 @@
           movie: m.format === 'MOVIE', next: m.nextAiringEpisode && m.format !== 'MOVIE' ? {
             uid: `anime-${m.id}-${m.nextAiringEpisode.episode}`, sub: `Episode ${m.nextAiringEpisode.episode}`,
             at: m.nextAiringEpisode.airingAt * 1000, date: ymd(new Date(m.nextAiringEpisode.airingAt * 1000)) } : null, follow: `anime-${m.id}`, type: 'anime', date: ymd(new Date(s.airingAt * 1000)),
-          at: s.airingAt * 1000, title: m.title.english || m.title.romaji, sub: m.format === 'MOVIE' ? 'Movie premiere' : `Episode ${s.episode}`,
+          at: s.airingAt * 1000, title: m.title.english || m.title.romaji, alt: m.title.romaji, sub: m.format === 'MOVIE' ? 'Movie premiere' : `Episode ${s.episode}`,
           poster: m.coverImage.large, rating: (m.averageScore || 0) / 10, pop: m.popularity / 500,
           platforms: platformsOf(names), provider: names[0] || '',
           overview: (m.description || '').replace(/<[^>]*>/g, ''), link: m.siteUrl,
@@ -193,5 +193,12 @@
   const section = i => isAnime(i) ? (isMovie(i) ? 'am' : 'as') : i.lang === 'ko' ? (isMovie(i) ? 'km' : 'kd') : isMovie(i) ? 'movie' : 'series';
   const SECTIONS = [['movie', 'Movies'], ['series', 'Series'], ['as', 'Anime Series'], ['am', 'Anime Movies'], ['kd', 'K-Drama'], ['km', 'K-Movies']];
 
-  g.SD = { section, SECTIONS, PLATFORMS, ymd, addDays, tmdb, loadTMDB, loadAnime };
+  // Hindi dub list se title match: "Jujutsu Kaisen Season 3" bhi "Jujutsu Kaisen" se match hota hai
+  const norm = s => ` ${String(s || '').normalize('NFD').toLowerCase().replace(/[\u0300-\u036f'’.]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  function hindiMatcher(list) {
+    const names = list.map(norm);
+    return i => [i.title, i.alt].some(t => t && names.some(n => norm(t).startsWith(n)));
+  }
+
+  g.SD = { isAnime, hindiMatcher, section, SECTIONS, PLATFORMS, ymd, addDays, tmdb, loadTMDB, loadAnime };
 })(globalThis);

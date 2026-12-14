@@ -13,18 +13,26 @@ let watch = store.get('watch', {});   // { 'tv-1': {title, poster, events: {uid:
 let notified = store.get('notified', {});
 
 const LANGS = [['', 'All languages'], ['hi', 'Hindi'], ['en', 'English'], ['ta', 'Tamil'], ['te', 'Telugu'], ['ml', 'Malayalam'],
-  ['kn', 'Kannada'], ['bn', 'Bengali'], ['mr', 'Marathi'], ['pa', 'Punjabi'], ['ko', 'Korean'], ['ja', 'Japanese'], ['zh', 'Chinese']];
+  ['kn', 'Kannada'], ['bn', 'Bengali'], ['mr', 'Marathi'], ['pa', 'Punjabi']];
 const langName = c => LANGS.find(l => l[0] === c)?.[1] || (c || '').toUpperCase();
 const FILTERS = [['all', 'All'], ...SD.SECTIONS, ['watch', 'Watchlist']];
 const SERIES = ['all', 'series', 'as', 'kd']; // inme Ongoing view hota hai
-const lang = () => state.langs[state.filter] || '';
+// anime me sirf Hindi dub (default) ya sab; K-drama/K-movie me language filter nahi
+const langsFor = f => f === 'as' || f === 'am' ? [['hi', 'Hindi dubbed'], ['', 'All anime']]
+  : f === 'kd' || f === 'km' ? [['', 'All languages']] : LANGS;
+const lang = () => {
+  const s = state.langs[state.filter], opts = langsFor(state.filter);
+  return opts.some(o => o[0] === s) ? s : opts[0][0];
+};
 // TMDB se language ke hisaab se zyada titles sirf normal/All section ke liye mangte hain
 const queryLang = () => ['all', 'movie', 'series'].includes(state.filter) ? lang() : '';
-// section ke hisaab se language options
-const langsFor = f => LANGS.filter(([c]) => !c || (f === 'as' || f === 'am' ? ['ja', 'zh', 'ko'].includes(c)
-  : f === 'kd' || f === 'km' ? c === 'ko' : f === 'movie' || f === 'series' ? c !== 'ko' : true));
+
+// Hindi dub: hindi.json + user ke apne changes
+let listed = () => false;
+let myHindi = store.get('hindi', {}); // { 'anime-1': true/false }
+const isHindi = i => myHindi[i.follow] ?? listed(i);
 const inSection = i => state.filter === 'all' || SD.section(i) === state.filter;
-const visible = i => inSection(i) && (!state.platform || i.platforms.includes(state.platform)) && (!lang() || i.lang === lang());
+const visible = i => inSection(i) && (!state.platform || i.platforms.includes(state.platform)) && (!lang() || (SD.isAnime(i) ? isHindi(i) : i.lang === lang()));
 const upcoming = i => i.at ? i.at > Date.now() : i.date > today;
 const hasNext = i => !!i.next && upcoming(i.next);
 const LABEL = { movie: 'movie', series: 'series', as: 'anime series', am: 'anime movie', kd: 'k-drama', km: 'k-movie' };
@@ -116,6 +124,11 @@ function countdown(i) {
   return days > 0 ? `In ${days} day${days > 1 ? 's' : ''}` : days === 0 ? 'Aaj release' : 'Released';
 }
 
+function langLabel(i) {
+  if (SD.isAnime(i)) return isHindi(i) ? ' · Hindi dub' : '';
+  return i.lang && !['ja', 'ko', 'zh'].includes(i.lang) ? ' · ' + langName(i.lang) : '';
+}
+
 function card(i) {
   const on = !!watch[i.follow], up = upcoming(i), more = hasNext(i);
   const names = i.platforms.map(p => SD.PLATFORMS.find(x => x[0] === p)[1]);
@@ -130,10 +143,11 @@ function card(i) {
     <div class="info">
       <h3 title="${esc(i.overview)}">${esc(i.title)}</h3>
       <p>${esc(i.sub)}${i.rating ? ` · ★ ${i.rating.toFixed(1)}` : ''}</p>
-      <p>${esc(where)}${i.lang ? ' · ' + esc(langName(i.lang)) : ''}</p>
+      <p>${esc(where)}${esc(langLabel(i))}</p>
       <p class="count ${up ? 'up' : ''}" data-uid="${esc(i.uid)}">${state.filter === 'watch' || state.q ? esc(fmt(i.date, { day: 'numeric', month: 'short' })) + ' · ' : ''}${countdown(i)}</p>
       ${more ? `<p class="next">Naya episode: ${esc(i.next.sub)} · ${esc(fmt(i.next.date, { day: 'numeric', month: 'short' }))}</p>` : ''}
       ${actions}
+      ${SD.isAnime(i) ? `<button class="mark" data-hindi="${esc(i.follow)}" data-uid="${esc(i.uid)}">${isHindi(i) ? 'Hindi dub nahi hai? Hatao' : '+ Hindi dub mark karo'}</button>` : ''}
     </div></article>`;
 }
 
@@ -179,6 +193,7 @@ function render() {
     : state.filter === 'watch' ? 'Abhi koi upcoming release follow nahi ki. Aage ki date chuno aur Notify me dabao.' : 'Is din / filter me kuch nahi mila.'}</p>`;
 
   const msgs = [...state.errors];
+  if (state.filter === 'as' || state.filter === 'am') msgs.push('Date aur time original (Japan) release ke hain. Hindi dub baad me bhi aa sakta hai.');
   if (!store.get('key', '')) msgs.push('Movies aur series ke liye Settings me free TMDB API key daalo. Anime bina key ke chal raha hai.');
   if (state.loading) msgs.push('Data aa raha hai, poore month me thoda time lagta hai…');
   $('#status').innerHTML = msgs.map(t => `<div>${esc(t)}</div>`).join('');
@@ -267,6 +282,7 @@ document.addEventListener('click', e => {
   else if (d.filter) { state.filter = d.filter; state.platform = ''; state.ongoing = false; refreshView(); }
   else if (d.follow) toggleFollow(d.follow, d.uid);
   else if (d.cal) addCalendar(d.cal);
+  else if (d.hindi) { myHindi[d.hindi] = !isHindi(find(d.uid)); store.set('hindi', myHindi); render(); }
 });
 $('#search').addEventListener('input', e => { state.q = e.target.value.trim().toLowerCase(); render(); });
 $('#refresh').onclick = () => load(true);
@@ -287,4 +303,4 @@ setInterval(() => {
   document.querySelectorAll('.count.up').forEach(el => { const i = find(el.dataset.uid); if (i?.at) el.textContent = countdown(i); });
   checkAlerts();
 }, 60000);
-load(); checkAlerts();
+fetch('hindi.json').then(r => r.json()).then(list => { listed = SD.hindiMatcher(list); }).catch(() => {}).finally(() => { load(); checkAlerts(); });
