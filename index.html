@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StreamDrop — OTT & Anime Release Calendar</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              bg: '#0b0f19',
+              card: '#131a2a',
+              cardHover: '#192236',
+              border: '#1e293b',
+              accent: '#6366f1',
+              emerald: '#10b981'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom scrollbar hiding for horizontal bars */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    body {
+      background-color: #0b0f19;
+      color: #f1f5f9;
+      overflow-x: hidden;
+    }
+    .glass-nav {
+      background: rgba(11, 15, 25, 0.85);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+    .live-dot {
+      animation: pulseGlow 2s infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-indigo-500 selection:text-white">
+
+  <!-- Toast Notification Banner (Custom Alert Replacement) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-40 glass-nav border-b border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Brand Logo -->
+      <div class="flex items-center gap-2.5 shrink-0 cursor-pointer" onclick="switchTab('calendar')">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-emerald-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div>
+          <span class="font-extrabold text-lg tracking-tight bg-gradient-to-r from-white to-slate-300 bg-clip-text text-transparent">StreamDrop</span>
+          <span class="hidden sm:inline-block ml-1.5 text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">OTT & Anime</span>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation Tabs -->
+      <nav class="hidden md:flex items-center bg-slate-900/90 p-1 rounded-xl border border-slate-800">
+        <button id="tab-btn-calendar" onclick="switchTab('calendar')" class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all bg-indigo-600 text-white shadow">
+          Release Calendar
+        </button>
+        <button id="tab-btn-alerts" onclick="switchTab('alerts')" class="px-4 py-1.5 rounded-lg text-sm font-semibold transition-all text-slate-400 hover:text-white flex items-center gap-2">
+          <span>My Alerts</span>
+          <span id="alerts-badge" class="px-1.5 py-0.2 text-xs rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">0</span>
+        </button>
+      </nav>
+
+      <!-- Search & API Settings -->
+      <div class="flex items-center gap-2 sm:gap-3 flex-1 md:flex-initial justify-end">
+        <div class="relative w-full max-w-[200px] sm:max-w-[250px]">
+          <input
+            type="text"
+            id="search-input"
+            oninput="handleSearch(this.value)"
+            placeholder="Search movie, anime..."
+            class="w-full bg-slate-900/90 border border-slate-700/80 focus:border-indigo-500 rounded-xl pl-9 pr-3 py-1.5 text-sm text-slate-100 placeholder-slate-400 focus:outline-none transition"
+          />
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+          </svg>
+        </div>
+
+        <button onclick="openApiModal()" title="Configure TMDB API Key" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-white transition flex items-center gap-1.5 shrink-0">
+          <span id="api-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+          </svg>
+          <span class="hidden lg:inline text-xs font-medium">API Key</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Bottom-of-Header Tab Bar -->
+    <div class="flex md:hidden border-t border-slate-800/80 px-4 py-2 gap-2 bg-slate-950/60">
+      <button id="mobile-tab-calendar" onclick="switchTab('calendar')" class="flex-1 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">
+        Release Calendar
+      </button>
+      <button id="mobile-tab-alerts" onclick="switchTab('alerts')" class="flex-1 py-1.5 rounded-lg text-xs font-semibold text-slate-400 bg-slate-900 flex items-center justify-center gap-1.5">
+        <span>My Alerts</span>
+        <span id="mobile-alerts-badge" class="px-1.5 py-0.2 text-[11px] rounded-full bg-emerald-500/20 text-emerald-400">0</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- Status / Mode Info Banner -->
+    <div id="mode-banner" class="mb-5 p-3.5 rounded-2xl bg-gradient-to-r from-indigo-950/70 via-slate-900 to-purple-950/60 border border-indigo-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <span class="flex h-2.5 w-2.5 relative shrink-0">
+          <span class="live-dot absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+          <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+        </span>
+        <p id="mode-banner-text" class="text-xs sm:text-sm text-slate-200">
+          Live Anime schedule active via AniList. Enter your <strong class="text-indigo-300">TMDB API Key</strong> for live Netflix, JioHotstar, Prime & Movie drops!
+        </p>
+      </div>
+      <div class="flex items-center gap-2 self-end sm:self-auto">
+        <button onclick="openApiModal()" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition shadow">
+          Add TMDB Key
+        </button>
+      </div>
+    </div>
+
+    <!-- VIEW 1: RELEASE CALENDAR -->
+    <section id="view-calendar">
+      <!-- Date Selector Bar -->
+      <div class="mb-5">
+        <div class="flex items-center justify-between mb-2.5">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Select Release Date</h2>
+          <span id="selected-date-label" class="text-xs font-medium text-indigo-400">Showing: All Upcoming Drops</span>
+        </div>
+        <div id="date-bar" class="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </div>
+
+      <!-- Category & OTT Platform Filter Pills -->
+      <div class="mb-6 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1" id="filter-bar">
+        <button data-filter="all" onclick="setFilter('all')" class="filter-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white border border-indigo-500 shrink-0 transition">
+          All Drops
+        </button>
+        <button data-filter="anime" onclick="setFilter('anime')" class="filter-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800 shrink-0 transition">
+          Ongoing Anime
+        </button>
+        <button data-filter="series" onclick="setFilter('series')" class="filter-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800 shrink-0 transition">
+          Web Series
+        </button>
+        <button data-filter="movie" onclick="setFilter('movie')" class="filter-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800 shrink-0 transition">
+          Movies
+        </button>
+        <div class="h-5 w-[1px] bg-slate-800 mx-1 shrink-0"></div>
+        <button data-filter="Netflix" onclick="setFilter('Netflix')" class="filter-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-rose-400 hover:bg-slate-800 border border-slate-800 shrink-0 transition">
+          Netflix
+        </button>
+        <button data-filter="JioHotstar" onclick="setFilter('JioHotstar')" class="filter-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-sky-400 hover:bg-slate-800 border border-slate-800 shrink-0 transition">
+          JioHotstar
+        </button>
+        <button data-filter="Prime Video" onclick="setFilter('Prime Video')" class="filter-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-blue-400 hover:bg-slate-800 border border-slate-800 shrink-0 transition">
+          Prime Video
+        </button>
+        <button data-filter="Crunchyroll" onclick="setFilter('Crunchyroll')" class="filter-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-orange-400 hover:bg-slate-800 border border-slate-800 shrink-0 transition">
+          Crunchyroll
+        </button>
+      </div>
+
+      <!-- Loading Skeleton Grid -->
+      <div id="loading-grid" class="hidden grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
+        <!-- Generated via JS -->
+      </div>
+
+      <!-- Release Cards Grid -->
+      <div id="releases-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Empty State -->
+      <div id="empty-state" class="hidden py-16 text-center bg-slate-900/40 rounded-3xl border border-slate-800/80 px-4">
+        <div class="w-14 h-14 rounded-2xl bg-slate-800/80 mx-auto flex items-center justify-center mb-3 text-slate-400">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z" />
+          </svg>
+        </div>
+        <h3 class="text-base font-bold text-white mb-1">No releases found for this filter</h3>
+        <p class="text-xs sm:text-sm text-slate-400 max-w-md mx-auto mb-4">Try selecting "All Drops" or another date in the calendar bar above.</p>
+        <button onclick="resetFilters()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">
+          Reset Filters
+        </button>
+      </div>
+    </section>
+
+    <!-- VIEW 2: MY ALERTS / WATCHLIST -->
+    <section id="view-alerts" class="hidden">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 bg-slate-900/70 p-4 sm:p-5 rounded-2xl border border-slate-800">
+        <div>
+          <h2 class="text-lg font-bold text-white">My Release Notifications & Watchlist</h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-0.5">Shows you track will trigger a browser notification on their drop date.</p>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <button onclick="triggerTestNotification()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition flex items-center gap-2 shadow-lg shadow-emerald-600/20">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+            </svg>
+            <span>Test Notification</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="alerts-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-5">
+        <!-- Tracked items populated here -->
+      </div>
+
+      <div id="alerts-empty" class="hidden py-16 text-center bg-slate-900/40 rounded-3xl border border-slate-800/80 px-4">
+        <div class="w-14 h-14 rounded-2xl bg-slate-800/80 mx-auto flex items-center justify-center mb-3 text-indigo-400">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+          </svg>
+        </div>
+        <h3 class="text-base font-bold text-white mb-1">No Alerts Set Yet</h3>
+        <p class="text-xs sm:text-sm text-slate-400 max-w-md mx-auto mb-4">Click the bell icon ("Notify Me") on any upcoming movie, web series, or anime episode to track it here.</p>
+        <button onclick="switchTab('calendar')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition">
+          Browse Release Calendar
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- TMDB API Key Setup Modal -->
+  <div id="api-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-[#131a2a] border border-slate-700/80 rounded-3xl max-w-md w-full p-6 shadow-2xl relative animate-fade-in">
+      <button onclick="closeApiModal()" class="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+
+      <div class="w-12 h-12 rounded-2xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 mb-4">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+        </svg>
+      </div>
+
+      <h3 class="text-xl font-bold text-white mb-1">Connect TMDB API Key</h3>
+      <p class="text-xs sm:text-sm text-slate-400 mb-4 leading-relaxed">
+        Apna <strong class="text-slate-200">TMDB API Key (v3 auth)</strong> enter karein taaki Netflix, JioHotstar, Prime Video aur Upcoming Movies ka live date-wise data fetch ho sake. Anime schedule AniList se automatically live chalta hai!
+      </p>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1.5">TMDB API Key (v3)</label>
+          <input
+            type="text"
+            id="tmdb-key-input"
+            placeholder="e.g., 8a4f9c2e1b7d3a6f5e0c9b8a7d6e5f4c"
+            class="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none"
+          />
+        </div>
+
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-[11px] text-slate-400">Stored locally in your browser only.</span>
+          <button onclick="clearApiKey()" class="text-xs text-rose-400 hover:underline">Remove Key</button>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2.5 pt-2">
+          <button onclick="saveApiKey()" class="flex-1 py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold text-white transition shadow-lg shadow-indigo-600/25">
+            Save & Fetch Live Data
+          </button>
+          <button onclick="useDemoMode()" class="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-semibold text-slate-200 transition">
+            Demo Mode
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Detail / Episode Info Modal -->
+  <div id="detail-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="bg-[#131a2a] border border-slate-700/80 rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl relative">
+      <button onclick="closeDetailModal()" class="absolute top-3 right-3 z-10 p-2 rounded-full bg-black/60 text-white hover:bg-black transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+      <div id="detail-modal-content"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // STATE MANAGEMENT & CONSTANTS
+    // =========================================================================
+    const STORAGE_KEYS = {
+      TMDB_KEY: 'streamdrop_tmdb_api_key',
+      ALERTS: 'streamdrop_user_alerts',
+      MODAL_SEEN: 'streamdrop_modal_prompted'
+    };
+
+    let state = {
+      tmdbKey: localStorage.getItem(STORAGE_KEYS.TMDB_KEY) || '',
+      alerts: JSON.parse(localStorage.getItem(STORAGE_KEYS.ALERTS) || '[]'),
+      items: [],
+      selectedDate: 'all', // 'all' or 'YYYY-MM-DD'
+      selectedFilter: 'all',
+      searchQuery: '',
+      activeTab: 'calendar',
+      isLoading: false
+    };
+
+    // Helper: Format Date to YYYY-MM-DD in local timezone
+    function toLocalDateStr(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    // Helper: Get relative day offset date
+    function getOffsetDate(daysOffset) {
+      const d = new Date();
+      d.setDate(d.getDate() + daysOffset);
+      return d;
+    }
+
+    // Helper: Format Countdown string from Unix timestamp (seconds) or Date string
+    function formatCountdown(targetTimestampSec, releaseDateStr) {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const todayStr = toLocalDateStr(new Date());
+      const tomorrowStr = toLocalDateStr(getOffsetDate(1));
+
+      if (targetTimestampSec) {
+        const diff = targetTimestampSec - nowSec;
+        if (diff <= 0 && diff > -86400) return 'Dropped Today!';
+        if (diff > 0) {
+          const days = Math.floor(diff / 86400);
+          const hours = Math.floor((diff % 86400) / 3600);
+          const mins = Math.floor((diff % 3600) / 60);
+          if (days > 0) return `In ${days}d ${hours}h`;
+          return `In ${hours}h ${mins}m`;
+        }
+      }
+
+      if (releaseDateStr === todayStr) return 'Drops Today';
+      if (releaseDateStr === tomorrowStr) return 'Drops Tomorrow';
+
+      const parsed = new Date(releaseDateStr + 'T00:00:00');
+      return parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    }
+
+    // =========================================================================
+    // FALLBACK DEMO DATA (For OTT & Movies when TMDB key isn't entered yet)
+    // =========================================================================
+    function getFallbackOttData() {
+      const d0 = toLocalDateStr(getOffsetDate(0));
+      const d1 = toLocalDateStr(getOffsetDate(1));
+      const d2 = toLocalDateStr(getOffsetDate(2));
+      const d3 = toLocalDateStr(getOffsetDate(3));
+      const d5 = toLocalDateStr(getOffsetDate(5));
+
+      return [
+        {
+          id: 'demo-1',
+          title: 'The Night Agent: Season 2',
+          type: 'series',
+          platform: 'Netflix',
+          releaseDate: d0,
+          episodeBadge: 'S2 • All Episodes',
+          rating: '8.1',
+          poster: 'https://placehold.co/400x600/1e1b4b/a5b4fc?text=The+Night+Agent+S2',
+          overview: 'Peter Sutherland returns in a high-stakes conspiracy thriller dropping exclusively on Netflix.'
+        },
+        {
+          id: 'demo-2',
+          title: 'The Family Man: Season 3',
+          type: 'series',
+          platform: 'Prime Video',
+          releaseDate: d1,
+          episodeBadge: 'S3 • Ep 1-8',
+          rating: '8.7',
+          poster: 'https://placehold.co/400x600/0f172a/38bdf8?text=The+Family+Man+S3',
+          overview: 'Srikant Tiwari faces a brand new cross-border threat while balancing family chaos.'
+        },
+        {
+          id: 'demo-3',
+          title: 'Special Ops: The Himalayan Chapter',
+          type: 'series',
+          platform: 'JioHotstar',
+          releaseDate: d0,
+          episodeBadge: 'New Episode',
+          rating: '8.5',
+          poster: 'https://placehold.co/400x600/082f49/7dd3fc?text=Special+Ops+Hotstar',
+          overview: 'Himmat Singh leads an elite task force across treacherous terrain in this JioHotstar Special.'
+        },
+        {
+          id: 'demo-4',
+          title: 'Dune: Prophecy — Finale',
+          type: 'series',
+          platform: 'JioHotstar',
+          releaseDate: d2,
+          episodeBadge: 'S1 • Ep 6 Finale',
+          rating: '8.0',
+          poster: 'https://placehold.co/400x600/1e293b/fbbf24?text=Dune+Prophecy',
+          overview: 'The origins of the legendary Bene Gesserit sisterhood reach a dramatic season climax.'
+        },
+        {
+          id: 'demo-5',
+          title: 'Thunderbolts*',
+          type: 'movie',
+          platform: 'Theatrical / OTT',
+          releaseDate: d3,
+          episodeBadge: 'Movie Premiere',
+          rating: '7.9',
+          poster: 'https://placehold.co/400x600/18181b/f43f5e?text=Thunderbolts+Movie',
+          overview: 'An unconventional team of antiheroes is assembled for a high-risk covert mission.'
+        },
+        {
+          id: 'demo-6',
+          title: 'Panchayat: Special Drop',
+          type: 'series',
+          platform: 'Prime Video',
+          releaseDate: d5,
+          episodeBadge: 'New Season Drop',
+          rating: '9.0',
+          poster: 'https://placehold.co/400x600/064e3b/6ee7b7?text=Panchayat+Prime',
+          overview: 'Phulera village politics heats up once again in this beloved Prime Video comedy-drama.'
+        }
+      ];
+    }
+
+    // =========================================================================
+    // API FETCHING: 1. ANILIST GRAPHQL (FREE, NO API KEY REQUIRED)
+    // =========================================================================
+    async function fetchAniListSchedule() {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const sevenDaysLaterSec = nowSec + 7 * 86400;
+
+      const query = `
+        query ($start: Int, $end: Int) {
+          Page(page: 1, perPage: 25) {
+            airingSchedules(airingAt_greater: $start, airingAt_lesser: $end, sort: TIME) {
+              id
+              airingAt
+              episode
+              media {
+                id
+                title {
+                  english
+                  romaji
+                }
+                coverImage {
+                  large
+                }
+                averageScore
+                isAdult
+                description(asHtml: false)
+                externalLinks {
+                  site
+                }
+              }
+            }
+          }
+        }
+      `;
+
+      try {
+        const res = await fetch('https://graphql.anilist.co', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify({
+            query,
+            variables: { start: nowSec - 3600, end: sevenDaysLaterSec }
+          })
+        });
+
+        if (!res.ok) throw new Error('AniList response error');
+        const json = await res.json();
+        const schedules = json?.data?.Page?.airingSchedules || [];
+
+        return schedules
+          .filter(item => !item.media?.isAdult)
+          .map(item => {
+            const title = item.media.title.english || item.media.title.romaji || 'Untitled Anime';
+            const airDate = new Date(item.airingAt * 1000);
+            const dateStr = toLocalDateStr(airDate);
+            const hasCrunchyroll = item.media.externalLinks?.some(l => l.site.toLowerCase().includes('crunchyroll'));
+
+            return {
+              id: `anilist-${item.id}`,
+              title,
+              type: 'anime',
+              platform: hasCrunchyroll ? 'Crunchyroll' : 'Anime Simulcast',
+              releaseDate: dateStr,
+              airingAt: item.airingAt,
+              episodeBadge: `Ep ${item.episode}`,
+              rating: item.media.averageScore ? (item.media.averageScore / 10).toFixed(1) : 'NEW',
+              poster: item.media.coverImage?.large || 'https://placehold.co/400x600/1e1b4b/c084fc?text=Anime',
+              overview: item.media.description
+                ? item.media.description.replace(/<[^>]*>?/gm, '').slice(0, 260) + '...'
+                : `Episode ${item.episode} of ${title} airs on ${airDate.toLocaleString()}.`
+            };
+          });
+      } catch (err) {
+        console.warn('AniList fetch error:', err);
+        return [];
+      }
+    }
+
+    // =========================================================================
+    // API FETCHING: 2. TMDB API (LIVE MOVIES & OTT WEB SERIES)
+    // =========================================================================
+    async function fetchTmdbData(apiKey) {
+      const today = toLocalDateStr(getOffsetDate(0));
+      const nextWeek = toLocalDateStr(getOffsetDate(8));
+      const baseUrl = 'https://api.themoviedb.org/3';
+
+      // Watch provider IDs in TMDB: Netflix=8, Hotstar/JioHotstar=122, Prime Video=119
+      const endpoints = [
+        {
+          url: `${baseUrl}/discover/tv?api_key=${apiKey}&watch_region=IN&with_watch_providers=8&air_date.gte=${today}&air_date.lte=${nextWeek}&sort_by=popularity.desc`,
+          type: 'series',
+          platform: 'Netflix'
+        },
+        {
+          url: `${baseUrl}/discover/tv?api_key=${apiKey}&watch_region=IN&with_watch_providers=122&air_date.gte=${today}&air_date.lte=${nextWeek}&sort_by=popularity.desc`,
+          type: 'series',
+          platform: 'JioHotstar'
+        },
+        {
+          url: `${baseUrl}/discover/tv?api_key=${apiKey}&watch_region=IN&with_watch_providers=119&air_date.gte=${today}&air_date.lte=${nextWeek}&sort_by=popularity.desc`,
+          type: 'series',
+          platform: 'Prime Video'
+        },
+        {
+          url: `${baseUrl}/tv/airing_today?api_key=${apiKey}&language=en-US&page=1`,
+          type: 'series',
+          platform: 'TV / OTT'
+        },
+        {
+          url: `${baseUrl}/movie/upcoming?api_key=${apiKey}&region=IN&language=en-US&page=1`,
+          type: 'movie',
+          platform: 'Movie Release'
+        }
+      ];
+
+      const resultsMap = new Map();
+
+      const responses = await Promise.all(
+        endpoints.map(async ep => {
+          try {
+            const res = await fetch(ep.url);
+            if (!res.ok) {
+              if (res.status === 401) throw new Error('INVALID_KEY');
+              return { items: [], ep };
+            }
+            const data = await res.json();
+            return { items: data.results || [], ep };
+          } catch (e) {
+            if (e.message === 'INVALID_KEY') throw e;
+            return { items: [], ep };
+          }
+        })
+      );
+
+      for (const { items, ep } of responses) {
+        for (const raw of items.slice(0, 12)) {
+          const uniqueKey = `${ep.type}-${raw.id}`;
+          const releaseDate = ep.type === 'movie'
+            ? (raw.release_date || today)
+            : (raw.first_air_date && raw.first_air_date >= today ? raw.first_air_date : today);
+
+          // Avoid overwriting specific OTT tags with generic 'TV / OTT'
+          if (resultsMap.has(uniqueKey) && ep.platform === 'TV / OTT') continue;
+
+          resultsMap.set(uniqueKey, {
+            id: `tmdb-${uniqueKey}`,
+            title: raw.title || raw.name || 'Untitled',
+            type: ep.type,
+            platform: ep.platform,
+            releaseDate,
+            episodeBadge: ep.type === 'movie' ? 'Movie Drop' : 'New Episode',
+            rating: raw.vote_average ? raw.vote_average.toFixed(1) : 'NEW',
+            poster: raw.poster_path
+              ? `https://image.tmdb.org/t/p/w500${raw.poster_path}`
+              : `https://placehold.co/400x600/131a2a/94a3b8?text=${encodeURIComponent(raw.title || raw.name || 'Poster')}`,
+            overview: raw.overview || 'No description available yet.'
+          });
+        }
+      }
+
+      return Array.from(resultsMap.values());
+    }
+
+    // =========================================================================
+    // MASTER DATA LOADER
+    // =========================================================================
+    async function loadAllReleases() {
+      state.isLoading = true;
+      renderSkeletons();
+
+      // Always fetch free live Anime schedule from AniList
+      const animePromise = fetchAniListSchedule();
+
+      let ottAndMovies = [];
+      if (state.tmdbKey) {
+        try {
+          ottAndMovies = await fetchTmdbData(state.tmdbKey);
+          updateModeBanner(true);
+        } catch (err) {
+          if (err.message === 'INVALID_KEY') {
+            showToast('Invalid TMDB API Key! Switching to Demo OTT data.', 'error');
+            updateModeBanner(false, true);
+            ottAndMovies = getFallbackOttData();
+          } else {
+            ottAndMovies = getFallbackOttData();
+          }
+        }
+      } else {
+        updateModeBanner(false);
+        ottAndMovies = getFallbackOttData();
+      }
+
+      const animeItems = await animePromise;
+
+      // Combine and sort chronologically
+      const combined = [...ottAndMovies, ...animeItems].sort((a, b) => {
+        if (a.releaseDate !== b.releaseDate) {
+          return a.releaseDate.localeCompare(b.releaseDate);
+        }
+        return (a.airingAt || 0) - (b.airingAt || 0);
+      });
+
+      state.items = combined;
+      state.isLoading = false;
+      renderCards();
+      checkTodayAlerts();
+    }
+
+    function updateModeBanner(isLiveTmdb, isInvalidKey = false) {
+      const dot = document.getElementById('api-status-dot');
+      const text = document.getElementById('mode-banner-text');
+
+      if (isLiveTmdb) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        text.innerHTML = `<strong class="text-emerald-400">Live Mode Active:</strong> Syncing real-time Netflix, JioHotstar, Prime Video & Movie drops via TMDB + Live Anime via AniList.`;
+      } else if (isInvalidKey) {
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        text.innerHTML = `<strong class="text-rose-400">TMDB Key Invalid:</strong> Please check your v3 API key in settings. Showing live Anime + Demo OTT shows.`;
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        text.innerHTML = `Live Anime schedule active via AniList. Enter your <strong class="text-indigo-300">TMDB API Key</strong> for live Netflix, JioHotstar, Prime & Movie drops!`;
+      }
+    }
+
+    // =========================================================================
+    // DATE BAR & FILTER CONTROLS
+    // =========================================================================
+    function renderDateBar() {
+      const dateBar = document.getElementById('date-bar');
+      const buttons = [];
+
+      // "All Upcoming" pill
+      const isAll = state.selectedDate === 'all';
+      buttons.push(`
+        <button onclick="selectDate('all')" class="px-4 py-2.5 rounded-2xl border text-left shrink-0 transition flex flex-col justify-center min-w-[96px] ${
+          isAll
+            ? 'bg-indigo-600 border-indigo-400 text-white shadow-lg shadow-indigo-600/25'
+            : 'bg-[#131a2a] border-slate-800 text-slate-300 hover:border-slate-700'
+        }">
+          <span class="text-[10px] font-bold uppercase tracking-wider ${isAll ? 'text-indigo-200' : 'text-slate-400'}">Schedule</span>
+          <span class="text-sm font-extrabold">All Days</span>
+        </button>
+      `);
+
+      // Next 8 days (Today + 7 days)
+      for (let i = 0; i <= 7; i++) {
+        const d = getOffsetDate(i);
+        const dateStr = toLocalDateStr(d);
+        const isSelected = state.selectedDate === dateStr;
+
+        let dayLabel = d.toLocaleDateString('en-US', { weekday: 'short' });
+        if (i === 0) dayLabel = 'Today';
+        if (i === 1) dayLabel = 'Tomorrow';
+
+        const dateNum = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+        buttons.push(`
+          <button onclick="selectDate('${dateStr}')" class="px-4 py-2.5 rounded-2xl border text-left shrink-0 transition flex flex-col justify-center min-w-[96px] ${
+            isSelected
+              ? 'bg-indigo-600 border-indigo-400 text-white shadow-lg shadow-indigo-600/25'
+              : 'bg-[#131a2a] border-slate-800 text-slate-300 hover:border-slate-700'
+          }">
+            <span class="text-[10px] font-bold uppercase tracking-wider ${
+              isSelected ? 'text-indigo-200' : i === 0 ? 'text-emerald-400' : 'text-slate-400'
+            }">${dayLabel}</span>
+            <span class="text-sm font-extrabold">${dateNum}</span>
+          </button>
+        `);
+      }
+
+      dateBar.innerHTML = buttons.join('');
+    }
+
+    function selectDate(dateStr) {
+      state.selectedDate = dateStr;
+      const label = document.getElementById('selected-date-label');
+      if (dateStr === 'all') {
+        label.textContent = 'Showing: All Upcoming Drops';
+      } else {
+        const d = new Date(dateStr + 'T00:00:00');
+        label.textContent = `Showing: ${d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}`;
+      }
+      renderDateBar();
+      renderCards();
+    }
+
+    function setFilter(filterVal) {
+      state.selectedFilter = filterVal;
+      document.querySelectorAll('.filter-pill').forEach(btn => {
+        if (btn.dataset.filter === filterVal) {
+          btn.className = 'filter-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 text-white border border-indigo-500 shrink-0 transition shadow';
+        } else {
+          btn.className = 'filter-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800 shrink-0 transition';
+        }
+      });
+      renderCards();
+    }
+
+    function handleSearch(val) {
+      state.searchQuery = val.trim().toLowerCase();
+      renderCards();
+    }
+
+    function resetFilters() {
+      state.selectedDate = 'all';
+      state.selectedFilter = 'all';
+      state.searchQuery = '';
+      document.getElementById('search-input').value = '';
+      document.getElementById('selected-date-label').textContent = 'Showing: All Upcoming Drops';
+      renderDateBar();
+      setFilter('all');
+    }
+
+    // =========================================================================
+    // RENDERING CARDS & SKELETONS
+    // =========================================================================
+    function renderSkeletons() {
+      const grid = document.getElementById('releases-grid');
+      const empty = document.getElementById('empty-state');
+      empty.classList.add('hidden');
+
+      let html = '';
+      for (let i = 0; i < 10; i++) {
+        html += `
+          <div class="bg-[#131a2a] rounded-2xl overflow-hidden border border-slate-800/80 animate-pulse">
+            <div class="aspect-[2/3] bg-slate-800/70"></div>
+            <div class="p-3.5 space-y-2.5">
+              <div class="h-4 bg-slate-800 rounded w-3/4"></div>
+              <div class="h-3 bg-slate-800 rounded w-1/2"></div>
+              <div class="h-8 bg-slate-800 rounded-xl w-full mt-2"></div>
+            </div>
+          </div>
+        `;
+      }
+      grid.innerHTML = html;
+    }
+
+    function getPlatformBadgeColor(platform) {
+      const p = platform.toLowerCase();
+      if (p.includes('netflix')) return 'bg-rose-600/90 text-white border-rose-500';
+      if (p.includes('hotstar')) return 'bg-sky-600/90 text-white border-sky-400';
+      if (p.includes('prime')) return 'bg-blue-600/90 text-white border-blue-400';
+      if (p.includes('crunchyroll') || p.includes('anime')) return 'bg-orange-500/90 text-white border-orange-400';
+      return 'bg-purple-600/90 text-white border-purple-400';
+    }
+
+    function createCardHTML(item) {
+      const isAlertSaved = state.alerts.some(a => a.id === item.id);
+      const countdown = formatCountdown(item.airingAt, item.releaseDate);
+      const isToday = item.releaseDate === toLocalDateStr(new Date());
+      const platformClass = getPlatformBadgeColor(item.platform);
+
+      const typeLabel = item.type === 'anime' ? 'Anime' : item.type === 'movie' ? 'Movie' : 'Series';
+
+      return `
+        <article class="group bg-[#131a2a] hover:bg-[#192236] rounded-2xl overflow-hidden border border-slate-800/90 hover:border-indigo-500/50 transition-all duration-200 flex flex-col shadow-lg">
+          <!-- Poster Container -->
+          <div class="relative aspect-[2/3] overflow-hidden bg-slate-900 cursor-pointer" onclick="openDetailModal('${item.id}')">
+            <img
+              src="${item.poster}"
+              alt="${item.title.replace(/"/g, '&quot;')}"
+              loading="lazy"
+              onerror="this.onerror=null;this.src='https://placehold.co/400x600/131a2a/94a3b8?text=No+Poster';"
+              class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            />
+            <div class="absolute inset-0 bg-gradient-to-t from-[#131a2a] via-transparent to-black/40"></div>
+
+            <!-- Top Left: OTT Platform Badge -->
+            <span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-lg text-[10px] font-bold tracking-wide border shadow ${platformClass}">
+              ${item.platform}
+            </span>
+
+            <!-- Top Right: Rating -->
+            <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-black/75 text-amber-400 backdrop-blur-md border border-white/10">
+              ★ ${item.rating}
+            </span>
+
+            <!-- Bottom Overlay: Countdown / Drop Badge -->
+            <div class="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1.5">
+              <span class="px-2.5 py-1 rounded-lg text-[11px] font-bold shadow backdrop-blur-md ${
+                isToday
+                  ? 'bg-emerald-500 text-slate-950'
+                  : 'bg-slate-950/85 text-indigo-300 border border-indigo-500/30'
+              }">
+                ${countdown}
+              </span>
+              <span class="px-2 py-1 rounded-lg text-[10px] font-semibold bg-black/75 text-slate-200 backdrop-blur-md">
+                ${item.episodeBadge}
+              </span>
+            </div>
+          </div>
+
+          <!-- Card Body -->
+          <div class="p-3.5 flex-1 flex flex-col justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-1.5 text-[11px] text-slate-400 mb-1">
+                <span class="font-semibold text-indigo-400">${typeLabel}</span>
+                <span>•</span>
+                <span>${item.releaseDate}</span>
+              </div>
+              <h3 onclick="openDetailModal('${item.id}')" class="font-bold text-sm text-slate-100 group-hover:text-indigo-300 transition line-clamp-2 cursor-pointer leading-snug">
+                ${item.title}
+              </h3>
+            </div>
+
+            <!-- Notify Me Button -->
+            <button
+              onclick="toggleAlert('${item.id}')"
+              class="w-full py-2 px-3 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 border ${
+                isAlertSaved
+                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/40 hover:bg-emerald-500/25'
+                  : 'bg-slate-900 hover:bg-indigo-600 text-slate-200 hover:text-white border-slate-700/80 hover:border-indigo-500'
+              }"
+            >
+              <svg class="w-3.5 h-3.5 ${isAlertSaved ? 'fill-emerald-400' : ''}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+              </svg>
+              <span>${isAlertSaved ? 'Alert Active' : 'Notify Me'}</span>
+            </button>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderCards() {
+      const grid = document.getElementById('releases-grid');
+      const empty = document.getElementById('empty-state');
+
+      const filtered = state.items.filter(item => {
+        // 1. Date match
+        if (state.selectedDate !== 'all' && item.releaseDate !== state.selectedDate) {
+          return false;
+        }
+        // 2. Category / Platform match
+        if (state.selectedFilter !== 'all') {
+          const f = state.selectedFilter.toLowerCase();
+          if (f === 'anime' || f === 'movie' || f === 'series') {
+            if (item.type !== f) return false;
+          } else {
+            if (!item.platform.toLowerCase().includes(f)) return false;
+          }
+        }
+        // 3. Search query
+        if (state.searchQuery) {
+          const inTitle = item.title.toLowerCase().includes(state.searchQuery);
+          const inPlatform = item.platform.toLowerCase().includes(state.searchQuery);
+          if (!inTitle && !inPlatform) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+      } else {
+        empty.classList.add('hidden');
+        grid.innerHTML = filtered.map(createCardHTML).join('');
+      }
+
+      renderAlertsTab();
+    }
+
+    // =========================================================================
+    // NOTIFICATIONS & ALERTS SYSTEM
+    // =========================================================================
+    function updateAlertBadges() {
+      const count = state.alerts.length;
+      document.getElementById('alerts-badge').textContent = count;
+      document.getElementById('mobile-alerts-badge').textContent = count;
+    }
+
+    async function toggleAlert(itemId) {
+      const existingIndex = state.alerts.findIndex(a => a.id === itemId);
+
+      if (existingIndex > -1) {
+        const removed = state.alerts[existingIndex];
+        state.alerts.splice(existingIndex, 1);
+        localStorage.setItem(STORAGE_KEYS.ALERTS, JSON.stringify(state.alerts));
+        showToast(`Removed alert for "${removed.title}"`, 'info');
+      } else {
+        const item = state.items.find(i => i.id === itemId);
+        if (!item) return;
+
+        state.alerts.push(item);
+        localStorage.setItem(STORAGE_KEYS.ALERTS, JSON.stringify(state.alerts));
+
+        // Request Browser Push Notification permission
+        if ('Notification' in window) {
+          if (Notification.permission === 'default') {
+            const perm = await Notification.requestPermission();
+            if (perm === 'granted') {
+              sendBrowserNotification(
+                'StreamDrop Alert Set!',
+                `We will notify you when "${item.title}" (${item.episodeBadge}) drops!`
+              );
+            }
+          } else if (Notification.permission === 'granted') {
+            sendBrowserNotification(
+              'Alert Added: ' + item.title,
+              `${item.episodeBadge} • Releases on ${item.releaseDate}`
+            );
+          }
+        }
+        showToast(`Notification enabled for "${item.title}"!`, 'success');
+      }
+
+      updateAlertBadges();
+      renderCards();
+    }
+
+    function sendBrowserNotification(title, body) {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification(title, {
+            body,
+            icon: 'https://placehold.co/128x128/6366f1/ffffff?text=SD'
+          });
+        } catch (e) {
+          console.warn('Browser notification blocked in iframe/context:', e);
+        }
+      }
+    }
+
+    async function triggerTestNotification() {
+      if (!('Notification' in window)) {
+        showToast('Your browser does not support desktop notifications.', 'error');
+        return;
+      }
+      if (Notification.permission !== 'granted') {
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') {
+          showToast('Please allow notifications in your browser settings.', 'error');
+          return;
+        }
+      }
+      sendBrowserNotification(
+        'StreamDrop Test Alert 🔔',
+        'Aapka notification system bilkul sahi kaam kar raha hai! Naya episode drop hote hi alert milega.'
+      );
+      showToast('Test browser notification sent!', 'success');
+    }
+
+    function checkTodayAlerts() {
+      const todayStr = toLocalDateStr(new Date());
+      const droppingToday = state.alerts.filter(a => a.releaseDate === todayStr);
+      if (droppingToday.length > 0) {
+        const names = droppingToday.map(d => d.title).join(', ');
+        showToast(`Dropping Today: ${names}`, 'success');
+        sendBrowserNotification('Episodes Dropping Today!', names);
+      }
+    }
+
+    function renderAlertsTab() {
+      const grid = document.getElementById('alerts-grid');
+      const empty = document.getElementById('alerts-empty');
+
+      if (state.alerts.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+      } else {
+        empty.classList.add('hidden');
+        grid.innerHTML = state.alerts.map(createCardHTML).join('');
+      }
+    }
+
+    // =========================================================================
+    // TABS & MODALS
+    // =========================================================================
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      const calView = document.getElementById('view-calendar');
+      const alertView = document.getElementById('view-alerts');
+
+      const btnCal = document.getElementById('tab-btn-calendar');
+      const btnAlert = document.getElementById('tab-btn-alerts');
+      const mBtnCal = document.getElementById('mobile-tab-calendar');
+      const mBtnAlert = document.getElementById('mobile-tab-alerts');
+
+      if (tabName === 'calendar') {
+        calView.classList.remove('hidden');
+        alertView.classList.add('hidden');
+        btnCal.className = 'px-4 py-1.5 rounded-lg text-sm font-semibold transition-all bg-indigo-600 text-white shadow';
+        btnAlert.className = 'px-4 py-1.5 rounded-lg text-sm font-semibold transition-all text-slate-400 hover:text-white flex items-center gap-2';
+        mBtnCal.className = 'flex-1 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white';
+        mBtnAlert.className = 'flex-1 py-1.5 rounded-lg text-xs font-semibold text-slate-400 bg-slate-900 flex items-center justify-center gap-1.5';
+      } else {
+        calView.classList.add('hidden');
+        alertView.classList.remove('hidden');
+        btnAlert.className = 'px-4 py-1.5 rounded-lg text-sm font-semibold transition-all bg-indigo-600 text-white shadow flex items-center gap-2';
+        btnCal.className = 'px-4 py-1.5 rounded-lg text-sm font-semibold transition-all text-slate-400 hover:text-white';
+        mBtnAlert.className = 'flex-1 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white flex items-center justify-center gap-1.5';
+        mBtnCal.className = 'flex-1 py-1.5 rounded-lg text-xs font-semibold text-slate-400 bg-slate-900';
+        renderAlertsTab();
+      }
+    }
+
+    function openApiModal() {
+      document.getElementById('tmdb-key-input').value = state.tmdbKey;
+      const modal = document.getElementById('api-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeApiModal() {
+      const modal = document.getElementById('api-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      localStorage.setItem(STORAGE_KEYS.MODAL_SEEN, 'true');
+    }
+
+    function saveApiKey() {
+      const val = document.getElementById('tmdb-key-input').value.trim();
+      if (!val) {
+        showToast('Please enter a valid TMDB API key or click Demo Mode.', 'error');
+        return;
+      }
+      state.tmdbKey = val;
+      localStorage.setItem(STORAGE_KEYS.TMDB_KEY, val);
+      closeApiModal();
+      showToast('TMDB API Key saved! Fetching live OTT & Movie releases...', 'success');
+      loadAllReleases();
+    }
+
+    function clearApiKey() {
+      state.tmdbKey = '';
+      localStorage.removeItem(STORAGE_KEYS.TMDB_KEY);
+      document.getElementById('tmdb-key-input').value = '';
+      showToast('TMDB API Key removed.', 'info');
+      loadAllReleases();
+    }
+
+    function useDemoMode() {
+      closeApiModal();
+      showToast('Running in Demo Mode (Live AniList Anime + Sample OTT Drops)', 'info');
+    }
+
+    function openDetailModal(itemId) {
+      const item = state.items.find(i => i.id === itemId) || state.alerts.find(a => a.id === itemId);
+      if (!item) return;
+
+      const isSaved = state.alerts.some(a => a.id === item.id);
+      const container = document.getElementById('detail-modal-content');
+      container.innerHTML = `
+        <div class="flex flex-col sm:flex-row">
+          <img src="${item.poster}" alt="${item.title}" class="w-full sm:w-44 h-64 sm:h-auto object-cover" />
+          <div class="p-5 flex-1 flex flex-col justify-between">
+            <div>
+              <div class="flex flex-wrap items-center gap-2 mb-2">
+                <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold ${getPlatformBadgeColor(item.platform)}">${item.platform}</span>
+                <span class="px-2 py-0.5 rounded-lg text-xs font-semibold bg-slate-800 text-indigo-300">${item.episodeBadge}</span>
+                <span class="text-xs font-bold text-amber-400">★ ${item.rating}</span>
+              </div>
+              <h3 class="text-lg font-extrabold text-white mb-1">${item.title}</h3>
+              <p class="text-xs text-emerald-400 font-semibold mb-3">Release Date: ${item.releaseDate} (${formatCountdown(item.airingAt, item.releaseDate)})</p>
+              <p class="text-xs sm:text-sm text-slate-300 leading-relaxed max-h-36 overflow-y-auto">${item.overview}</p>
+            </div>
+            <button onclick="toggleAlert('${item.id}'); closeDetailModal();" class="mt-4 w-full py-2.5 px-4 rounded-xl text-xs font-bold transition ${
+              isSaved ? 'bg-rose-600 hover:bg-rose-500 text-white' : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+            }">
+              ${isSaved ? 'Remove Notification Alert' : 'Notify Me on Release'}
+            </button>
+          </div>
+        </div>
+      `;
+      const modal = document.getElementById('detail-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeDetailModal() {
+      const modal = document.getElementById('detail-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    // Custom Non-Blocking Toast Banner
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-500/50 text-rose-200',
+        info: 'bg-slate-900/95 border-indigo-500/50 text-slate-200'
+      };
+      toast.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-xl text-xs font-medium backdrop-blur-md transition-all ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+
+    // =========================================================================
+    // INITIALIZE APP ON LOAD
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      updateAlertBadges();
+      renderDateBar();
+      loadAllReleases();
+
+      // Prompt for TMDB API Key on first visit if not saved yet
+      if (!state.tmdbKey && !localStorage.getItem(STORAGE_KEYS.MODAL_SEEN)) {
+        setTimeout(() => openApiModal(), 600);
+      }
+    });
+  </script>
+</body>
+</html>
