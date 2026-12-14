@@ -17,7 +17,7 @@ Watchlist alerts Telegram pe chahiye: site > Settings > Export watchlist, phir r
 Note: public repo me 60 din tak koi activity na ho to GitHub schedule band kar deta hai.
 
 ## Anime Hindi dub list
-`hindi.json` me anime ke naam hain (source: animemirchi.com aur anilumi.in ki lists, Dec 2026). Naya dub aaye to naam jod do. Site pe "+ Hindi dub mark karo" sirf tumhare browser me save hota hai.
+`hindi.js` me anime ke naam hain (source: animemirchi.com aur anilumi.in ki lists, Dec 2026). Naya dub aaye to naam jod do. Site pe "+ Hindi dub mark karo" sirf tumhare browser me save hota hai.
 
 ## Limits
 - Browser notification tabhi aata hai jab site/tab khula ho.

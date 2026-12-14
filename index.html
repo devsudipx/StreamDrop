@@ -64,6 +64,8 @@ h3{font-size:14px;font-weight:600;line-height:1.35}
 .info .count{font-family:'Geist Mono',monospace}.info .count.up{color:var(--amber)}
 .actions{display:flex;gap:6px;margin-top:auto;padding-top:8px}
 .actions .btn{font-size:13px;padding:7px 10px}.actions .btn:first-child{flex:1}
+.group{grid-column:1/-1;font-size:15px;font-weight:600;margin-top:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.empty .btn{margin-top:14px;color:var(--text)}
 .empty{grid-column:1/-1;text-align:center;color:var(--mute);padding:56px 0;border:1px dashed var(--line);border-radius:14px}
 dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:22px;width:min(420px,92vw);margin:auto}
 dialog::backdrop{background:#000b}
@@ -73,7 +75,7 @@ a{color:var(--amber)}
 footer{border-top:1px solid var(--line);margin-top:48px;padding:20px 0 32px;color:var(--mute);font-size:12px}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--btn);color:var(--btnText);padding:10px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:.25s;width:max-content;max-width:90vw}
 #toast.show{opacity:1}
-@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr);gap:24px;padding:20px 0 28px}.lead{margin:12px 0 0;font-size:15px}#grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}#search{flex:1 1 100%}h2{flex:1 1 100%}.tools select,.tools .btn{flex:1 1 40%}}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr);gap:24px;padding:20px 0 28px}.lead{margin:12px 0 0;font-size:15px}#grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}#search{flex:1 1 100%}h2{flex:1 1 100%}.tools select{flex:1 1 40%}}
 </style>
 </head>
 <body>
@@ -109,9 +111,9 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:20px 0 32px;colo
   </section>
 
   <nav id="filters" class="filters"></nav>
+  <nav id="views" class="filters"></nav>
   <div class="tools">
     <h2 id="heading"></h2>
-    <button class="btn" id="view">Ongoing series</button>
     <select id="platform" aria-label="Platform"></select>
     <select id="lang" aria-label="Language"></select>
     <input id="search" type="search" placeholder="Is month me search karo">
@@ -119,7 +121,7 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:20px 0 32px;colo
   <div id="status"></div>
   <main id="grid"></main>
 
-  <footer>This product uses the TMDB API but is not endorsed or certified by TMDB. Anime data: AniList. Streaming availability: JustWatch. Anime ka Hindi dub filter ek list (hindi.json) se chalta hai.</footer>
+  <footer>This product uses the TMDB API but is not endorsed or certified by TMDB. Anime data: AniList. Streaming availability: JustWatch. Anime ka Hindi dub filter ek list (hindi.js) se chalta hai.</footer>
 </div>
 
 <dialog id="settings">
@@ -132,6 +134,7 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:20px 0 32px;colo
 </dialog>
 <div id="toast"></div>
 <script src="core.js"></script>
+<script src="hindi.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

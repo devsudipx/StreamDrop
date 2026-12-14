@@ -98,7 +98,7 @@
         const code = n => `E${pad(n)}`;
         const first = eps[0].episode_number, last = eps[eps.length - 1].episode_number;
         items.push({
-          uid: `tv-${id}-${s}-${first}`, lang: d.original_language, next, follow: `tv-${id}`, type: 'series', date, title: d.name,
+          uid: `tv-${id}-${s}-${first}`, lang: d.original_language, next, premiere: first === 1, follow: `tv-${id}`, type: 'series', date, title: d.name,
           sub: `S${pad(s)} ${code(first)}${eps.length > 1 ? '–' + code(last) : ''}` + (first === 1 ? ' · New season' : ''),
           poster: d.poster_path ? IMG + d.poster_path : '', rating: d.vote_average, pop: d.popularity,
           platforms: platformsOf(names), provider: names[0] || '', overview: eps[0].overview || d.overview,
@@ -173,7 +173,7 @@
         const names = (m.externalLinks || []).filter(l => l.type === 'STREAMING').map(l => l.site);
         items.push({
           uid: `anime-${m.id}-${s.episode}`, lang: { CN: 'zh', KR: 'ko', TW: 'zh' }[m.countryOfOrigin] || 'ja',
-          movie: m.format === 'MOVIE', next: m.nextAiringEpisode && m.format !== 'MOVIE' ? {
+          movie: m.format === 'MOVIE', premiere: s.episode === 1 && m.format !== 'MOVIE', next: m.nextAiringEpisode && m.format !== 'MOVIE' ? {
             uid: `anime-${m.id}-${m.nextAiringEpisode.episode}`, sub: `Episode ${m.nextAiringEpisode.episode}`,
             at: m.nextAiringEpisode.airingAt * 1000, date: ymd(new Date(m.nextAiringEpisode.airingAt * 1000)) } : null, follow: `anime-${m.id}`, type: 'anime', date: ymd(new Date(s.airingAt * 1000)),
           at: s.airingAt * 1000, title: m.title.english || m.title.romaji, alt: m.title.romaji, sub: m.format === 'MOVIE' ? 'Movie premiere' : `Episode ${s.episode}`,
@@ -200,5 +200,5 @@
     return i => [i.title, i.alt].some(t => t && names.some(n => norm(t).startsWith(n)));
   }
 
-  g.SD = { isAnime, hindiMatcher, section, SECTIONS, PLATFORMS, ymd, addDays, tmdb, loadTMDB, loadAnime };
+  g.SD = { isMovie, isAnime, hindiMatcher, section, SECTIONS, PLATFORMS, ymd, addDays, tmdb, loadTMDB, loadAnime };
 })(globalThis);

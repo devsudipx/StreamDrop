@@ -8,7 +8,7 @@ const store = {
 const today = SD.ymd(new Date());
 const thisYear = Number(today.slice(0, 4));
 const MIN = '2000-01-01', MAX = `${thisYear + 2}-12-31`;
-const state = { date: today, filter: 'all', platform: '', ongoing: false, langs: store.get('langs', {}), loadedLang: '', q: '', items: [], loading: false, errors: [] };
+const state = { date: today, filter: 'all', platform: '', view: 'ep', langs: store.get('langs', {}), loadedLang: '', q: '', items: [], loading: false, errors: [] };
 let watch = store.get('watch', {});   // { 'tv-1': {title, poster, events: {uid: item}} }
 let notified = store.get('notified', {});
 
@@ -16,7 +16,10 @@ const LANGS = [['', 'All languages'], ['hi', 'Hindi'], ['en', 'English'], ['ta',
   ['kn', 'Kannada'], ['bn', 'Bengali'], ['mr', 'Marathi'], ['pa', 'Punjabi']];
 const langName = c => LANGS.find(l => l[0] === c)?.[1] || (c || '').toUpperCase();
 const FILTERS = [['all', 'All'], ...SD.SECTIONS, ['watch', 'Watchlist']];
-const SERIES = ['all', 'series', 'as', 'kd']; // inme Ongoing view hota hai
+const SERIES = ['series', 'as', 'kd']; // inme episode drop / naye series / ongoing alag tabs hain
+const VIEWS = [['ep', 'Episode drop'], ['new', 'Naye series / season'], ['ongoing', 'Ongoing']];
+const view = () => SERIES.includes(state.filter) ? state.view : 'date';
+const inView = i => view() === 'ep' ? !i.premiere : view() === 'new' ? !!i.premiere : true;
 // anime me sirf Hindi dub (default) ya sab; K-drama/K-movie me language filter nahi
 const langsFor = f => f === 'as' || f === 'am' ? [['hi', 'Hindi dubbed'], ['', 'All anime']]
   : f === 'kd' || f === 'km' ? [['', 'All languages']] : LANGS;
@@ -89,8 +92,8 @@ async function load(force) {
     }
   }
 
-  const jobs = [source('anime', `anime3|${from}`, () => SD.loadAnime({ from, to }, part => show('anime', part)))];
-  if (key) jobs.push(source('tmdb', `tmdb3|${from}|${region}|${queryLang()}`, () =>
+  const jobs = [source('anime', `anime4|${from}`, () => SD.loadAnime({ from, to }, part => show('anime', part)))];
+  if (key) jobs.push(source('tmdb', `tmdb4|${from}|${region}|${queryLang()}`, () =>
     SD.loadTMDB(key, { from, to, region, lang: queryLang(), follows: Object.keys(watch) })));
   await Promise.all(jobs);
   if (run !== seq) return;
@@ -100,9 +103,9 @@ async function load(force) {
 function pick(date) {
   if (!date || date < MIN || date > MAX) return render();
   const newMonth = date.slice(0, 7) !== state.date.slice(0, 7);
+  if (!newMonth || state.view === 'ongoing') state.view = 'ep';
   state.date = date; state.q = ''; $('#search').value = '';
   if (state.filter === 'watch') state.filter = 'all';
-  state.ongoing = false;
   newMonth ? load() : render();
 }
 
@@ -154,7 +157,7 @@ function card(i) {
 function chart() {
   const { from, end } = monthRange(state.date);
   const days = [];
-  for (let d = from; d <= end; d = SD.addDays(d, 1)) days.push([d, state.items.filter(i => i.date === d && visible(i)).length]);
+  for (let d = from; d <= end; d = SD.addDays(d, 1)) days.push([d, state.items.filter(i => i.date === d && visible(i) && inView(i)).length]);
   const max = Math.max(1, ...days.map(d => d[1]));
   $('#bars').innerHTML = days.map(([d, n]) => `<button data-date="${d}" class="bar ${d === state.date ? 'on' : ''} ${d === today ? 'today' : ''}"
     title="${fmt(d, { day: 'numeric', month: 'short' })}: ${n}" aria-label="${d}, ${n} releases"><i style="height:${Math.max(3, n / max * 100)}%"></i></button>`).join('');
@@ -171,28 +174,51 @@ function render() {
   $('#lang').innerHTML = langsFor(state.filter).map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
   $('#lang').value = lang(); $('#platform').value = state.platform;
   $('#lang').disabled = $('#platform').disabled = isWatch;
-  $('#view').hidden = !SERIES.includes(state.filter);
-  $('#view').textContent = state.ongoing ? '← Date wise' : 'Ongoing series';
+  $('#views').hidden = !SERIES.includes(state.filter);
+  $('#views').innerHTML = VIEWS.map(([k, l]) => `<button data-view="${k}" class="chip ${k === state.view ? 'on' : ''}">${l}</button>`).join('');
   $('#filters').innerHTML = FILTERS.map(([k, l]) => `<button data-filter="${k}" class="chip ${k === state.filter ? 'on' : ''}">${l}</button>`).join('');
   chart();
 
-  let list;
-  if (state.filter === 'watch') list = saved().filter(i => i.date >= today);
-  else if (state.ongoing) {
+  const q = state.q, v = view(), { end } = monthRange(state.date);
+  const match = i => i.title.toLowerCase().includes(q);
+  const byTime = (a, b) => a.date.localeCompare(b.date) || (watch[b.follow] ? 1 : 0) - (watch[a.follow] ? 1 : 0) || (a.at || 0) - (b.at || 0) || b.pop - a.pop;
+  let list, heading = fmt(state.date, { day: 'numeric', month: 'long', year: 'numeric' });
+  if (isWatch) { heading = 'Tumhari watchlist'; list = saved().filter(i => i.date >= today && match(i)).sort(byTime); }
+  else if (q) { heading = 'Search result (is month me)'; list = state.items.filter(i => visible(i) && match(i)).sort(byTime); }
+  else if (v === 'ongoing') {
+    heading = 'Ongoing series: agla episode kab';
     const shows = new Map(); // har series ek baar, latest episode ke saath
     for (const i of [...state.items].sort((a, b) => a.date.localeCompare(b.date)))
       if (visible(i) && hasNext(i) && (!shows.has(i.follow) || i.date <= today)) shows.set(i.follow, i);
-    list = [...shows.values()].filter(i => i.title.toLowerCase().includes(state.q));
-  }
-  else list = state.items.filter(i => visible(i) && (state.q ? i.title.toLowerCase().includes(state.q) : i.date === state.date));
-  if (state.filter === 'watch' && state.q) list = list.filter(i => i.title.toLowerCase().includes(state.q));
-  list.sort((a, b) => (state.ongoing ? a.next.date.localeCompare(b.next.date) : a.date.localeCompare(b.date)) || (watch[b.follow] ? 1 : 0) - (watch[a.follow] ? 1 : 0) || (a.at || 0) - (b.at || 0) || b.pop - a.pop);
+    list = [...shows.values()].sort((a, b) => a.next.date.localeCompare(b.next.date));
+  } else if (v === 'new') {
+    heading = `Naye series / season: ${fmt(state.date, { month: 'long', year: 'numeric' })}`;
+    list = state.items.filter(i => visible(i) && inView(i) && i.date <= end).sort(byTime);
+  } else list = state.items.filter(i => visible(i) && inView(i) && i.date === state.date).sort(byTime);
+  if (v === 'ep' && !q) heading = `Episode drop: ${heading}`;
+  $('#heading').textContent = heading;
 
-  $('#heading').textContent = state.ongoing ? 'Ongoing series: agla episode kab' : state.filter === 'watch' ? 'Tumhari watchlist' : state.q ? 'Search result (is month me)' : fmt(state.date, { day: 'numeric', month: 'long', year: 'numeric' });
-  $('#grid').innerHTML = list.map(card).join('') || `<p class="empty">${state.loading ? 'Load ho raha hai…'
-    : state.filter === 'watch' ? 'Abhi koi upcoming release follow nahi ki. Aage ki date chuno aur Notify me dabao.' : 'Is din / filter me kuch nahi mila.'}</p>`;
+  // All section me har category alag jagah
+  let html;
+  if (state.filter === 'all' && !q) {
+    const groups = SD.SECTIONS.flatMap(([k, name]) => ['series', 'as', 'kd'].includes(k)
+      ? [[`${name}: naya series / season`, i => SD.section(i) === k && i.premiere], [`${name}: episode drop`, i => SD.section(i) === k && !i.premiere]]
+      : [[name, i => SD.section(i) === k]]);
+    html = groups.map(([title, has]) => { const part = list.filter(has); return part.length ? `<h4 class="group">${title}</h4>` + part.map(card).join('') : ''; }).join('');
+  } else html = list.map(card).join('');
+
+  if (!html) {
+    const later = ['ep', 'date'].includes(v) && !isWatch && !q &&
+      state.items.filter(i => visible(i) && inView(i) && i.date > state.date && i.date <= end).map(i => i.date).sort()[0];
+    html = `<div class="empty">${state.loading ? 'Load ho raha hai…'
+      : isWatch ? 'Abhi koi upcoming release follow nahi ki. Aage ki date chuno aur Notify me dabao.'
+      : `${lang() === 'hi' ? 'Hindi me ' : ''}is din / filter me kuch nahi mila.`}
+      ${later ? `<br><button class="btn" data-date="${later}">Agla: ${fmt(later, { day: 'numeric', month: 'short' })} dekho</button>` : ''}</div>`;
+  }
+  $('#grid').innerHTML = html;
 
   const msgs = [...state.errors];
+  if (!globalThis.HINDI_LIST) msgs.push('hindi.js file nahi mili, isliye Hindi dub anime nahi dikhenge. Use bhi upload karo.');
   if (state.filter === 'as' || state.filter === 'am') msgs.push('Date aur time original (Japan) release ke hain. Hindi dub baad me bhi aa sakta hai.');
   if (!store.get('key', '')) msgs.push('Movies aur series ke liye Settings me free TMDB API key daalo. Anime bina key ke chal raha hai.');
   if (state.loading) msgs.push('Data aa raha hai, poore month me thoda time lagta hai…');
@@ -268,18 +294,18 @@ $('#today').onclick = () => pick(today);
 const refreshView = () => queryLang() !== state.loadedLang ? load() : render();
 $('#lang').onchange = e => { state.langs[state.filter] = e.target.value; store.set('langs', state.langs); refreshView(); };
 $('#platform').onchange = e => { state.platform = e.target.value; render(); };
-$('#view').onclick = () => {
-  const on = !state.ongoing;
-  if (on && state.date.slice(0, 7) !== today.slice(0, 7)) pick(today); // ongoing hamesha current month se
-  else if (on) state.date = today;
-  state.ongoing = on; render();
-};
 
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
   if (d.date) pick(d.date);
-  else if (d.filter) { state.filter = d.filter; state.platform = ''; state.ongoing = false; refreshView(); }
+  else if (d.filter) { state.filter = d.filter; state.platform = ''; state.view = 'ep'; refreshView(); }
+  else if (d.view) {
+    if (d.view === 'ongoing') { // ongoing hamesha current month se
+      if (state.date.slice(0, 7) !== today.slice(0, 7)) pick(today); else state.date = today;
+    }
+    state.view = d.view; render();
+  }
   else if (d.follow) toggleFollow(d.follow, d.uid);
   else if (d.cal) addCalendar(d.cal);
   else if (d.hindi) { myHindi[d.hindi] = !isHindi(find(d.uid)); store.set('hindi', myHindi); render(); }
@@ -303,4 +329,5 @@ setInterval(() => {
   document.querySelectorAll('.count.up').forEach(el => { const i = find(el.dataset.uid); if (i?.at) el.textContent = countdown(i); });
   checkAlerts();
 }, 60000);
-fetch('hindi.json').then(r => r.json()).then(list => { listed = SD.hindiMatcher(list); }).catch(() => {}).finally(() => { load(); checkAlerts(); });
+listed = SD.hindiMatcher(globalThis.HINDI_LIST || []);
+load(); checkAlerts();
