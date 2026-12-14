@@ -1,0 +1,173 @@
+/* StreamDrop core: data fetching, browser aur Node (GitHub Actions) dono me chalta hai */
+(function (g) {
+  const TMDB = 'https://api.themoviedb.org/3';
+  const ANILIST = 'https://graphql.anilist.co';
+  const IMG = 'https://image.tmdb.org/t/p/w342';
+
+  const pad = n => String(n).padStart(2, '0');
+  const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const addDays = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
+
+  const PLATFORMS = [
+    ['netflix', 'Netflix', /netflix/i],
+    ['hotstar', 'JioHotstar', /hotstar/i],
+    ['prime', 'Prime Video', /prime video|^amazon/i],
+    ['sony', 'SonyLIV', /sony ?liv/i],
+    ['zee', 'ZEE5', /zee5/i],
+    ['apple', 'Apple TV+', /apple tv/i],
+    ['crunchy', 'Crunchyroll', /crunchyroll/i],
+  ];
+  const platformsOf = names => PLATFORMS.filter(p => names.some(n => p[2].test(n))).map(p => p[0]);
+
+  async function getJSON(url, opts, tries = 3) {
+    for (let i = 0; ; i++) {
+      let res;
+      try { res = await fetch(url, opts); }
+      catch (e) { if (i >= tries - 1) throw new Error('NETWORK'); await sleep(1000 * (i + 1)); continue; }
+      if (res.ok) return res.json();
+      if (res.status === 401) throw new Error('BAD_KEY');
+      if ((res.status === 429 || res.status >= 500) && i < tries - 1) {
+        await sleep(1000 * (Number(res.headers.get('retry-after')) || 2 * (i + 1))); continue;
+      }
+      throw new Error('HTTP ' + res.status);
+    }
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  function tmdb(key, path, params = {}) {
+    const u = new URL(TMDB + path);
+    Object.entries(params).forEach(([k, v]) => v !== undefined && u.searchParams.set(k, v));
+    const opts = {};
+    if (key.length > 40) opts.headers = { Authorization: 'Bearer ' + key }; // v4 token
+    else u.searchParams.set('api_key', key);
+    return getJSON(u.toString(), opts);
+  }
+
+  async function pool(list, fn, size = 6) {
+    const out = []; let i = 0;
+    await Promise.all(Array.from({ length: size }, async () => {
+      while (i < list.length) {
+        const n = i++;
+        try { out[n] = await fn(list[n]); }
+        catch (e) { if (e.message === 'BAD_KEY') throw e; out[n] = null; }
+      }
+    }));
+    return out.filter(Boolean);
+  }
+
+  async function providerIds(key, type, region) {
+    const r = await tmdb(key, `/watch/providers/${type}`, { watch_region: region });
+    return r.results.filter(p => platformsOf([p.provider_name]).length).map(p => p.provider_id).join('|');
+  }
+
+  async function discover(key, path, params, pages) {
+    const all = [];
+    for (let page = 1; page <= pages; page++) {
+      const r = await tmdb(key, path, { ...params, page });
+      all.push(...r.results);
+      if (page >= r.total_pages) break;
+    }
+    return all;
+  }
+
+  const providerNames = (d, region) => {
+    const p = d['watch/providers']?.results?.[region] || {};
+    return [...(p.flatrate || []), ...(p.free || []), ...(p.ads || [])].map(x => x.provider_name);
+  };
+
+  async function showEpisodes(key, id, from, to, region) {
+    const d = await tmdb(key, `/tv/${id}`, { append_to_response: 'watch/providers' });
+    const seasons = [...new Set([d.last_episode_to_air, d.next_episode_to_air].filter(Boolean).map(e => e.season_number))];
+    const names = [...providerNames(d, region), ...(d.networks || []).map(n => n.name)];
+    const items = [];
+    for (const s of seasons) {
+      const season = await tmdb(key, `/tv/${id}/season/${s}`);
+      const byDate = {};
+      (season.episodes || []).forEach(e => {
+        if (e.air_date >= from && e.air_date <= to) (byDate[e.air_date] ||= []).push(e);
+      });
+      Object.entries(byDate).forEach(([date, eps]) => {
+        const code = n => `E${pad(n)}`;
+        const first = eps[0].episode_number, last = eps[eps.length - 1].episode_number;
+        items.push({
+          uid: `tv-${id}-${s}-${first}`, follow: `tv-${id}`, type: 'series', date, title: d.name,
+          sub: `S${pad(s)} ${code(first)}${eps.length > 1 ? '–' + code(last) : ''}` + (first === 1 ? ' · New season' : ''),
+          poster: d.poster_path ? IMG + d.poster_path : '', rating: d.vote_average, pop: d.popularity,
+          platforms: platformsOf(names), provider: names[0] || '', overview: eps[0].overview || d.overview,
+          link: `https://www.themoviedb.org/tv/${id}`,
+        });
+      });
+    }
+    return items;
+  }
+
+  async function movieItem(key, id, from, to, region) {
+    const d = await tmdb(key, `/movie/${id}`, { append_to_response: 'release_dates,watch/providers' });
+    const list = d.release_dates?.results?.find(r => r.iso_3166_1 === region)?.release_dates || [];
+    const kinds = { 2: 'Theatre (limited)', 3: 'Theatre', 4: 'OTT / Digital', 6: 'TV' };
+    let rel = list.map(r => ({ date: r.release_date.slice(0, 10), type: r.type }))
+      .filter(r => kinds[r.type] && r.date >= from && r.date <= to);
+    if (!list.length && d.release_date >= from && d.release_date <= to) rel = [{ date: d.release_date, type: 0 }];
+    const names = providerNames(d, region);
+    return rel.map(r => ({
+      uid: `movie-${id}-${r.date}`, follow: `movie-${id}`, type: 'movie', date: r.date, title: d.title,
+      sub: kinds[r.type] || 'Release', poster: d.poster_path ? IMG + d.poster_path : '',
+      rating: d.vote_average, pop: d.popularity, platforms: platformsOf(names), provider: names[0] || '',
+      overview: d.overview, link: `https://www.themoviedb.org/movie/${id}`,
+    }));
+  }
+
+  /* TMDB: movies + series. follows = ['tv-123', 'movie-456'] hamesha include hote hain */
+  async function loadTMDB(key, { from, to, region = 'IN', follows = [], pages = 2 }) {
+    const [tvProv, mvProv] = await Promise.all([providerIds(key, 'tv', region), providerIds(key, 'movie', region)]);
+    const air = { 'air_date.gte': from, 'air_date.lte': to, sort_by: 'popularity.desc', without_genres: '10763,10764,10766,10767' };
+    const rel = { region, 'release_date.gte': from, 'release_date.lte': to, sort_by: 'popularity.desc' };
+    const [tvOtt, tvLocal, mvTheatre, mvOtt] = await Promise.all([
+      discover(key, '/discover/tv', { ...air, watch_region: region, with_watch_providers: tvProv }, pages + 1),
+      discover(key, '/discover/tv', { ...air, with_original_language: 'hi|bn|ta|te|ml|kn|ko|en' }, pages),
+      discover(key, '/discover/movie', { ...rel, with_release_type: '2|3' }, pages),
+      discover(key, '/discover/movie', { ...rel, with_release_type: '4|6' }, pages),
+    ]);
+    const followed = t => follows.filter(f => f.startsWith(t + '-')).map(f => Number(f.split('-')[1]));
+    const isAnime = x => x.genre_ids?.includes(16) && x.original_language === 'ja';
+    const ids = (lists, t) => [...new Set([...followed(t), ...lists.flat().filter(x => !isAnime(x)).map(x => x.id)])];
+    const [tv, movies] = await Promise.all([
+      pool(ids([tvOtt, tvLocal], 'tv'), id => showEpisodes(key, id, from, to, region)),
+      pool(ids([mvTheatre, mvOtt], 'movie'), id => movieItem(key, id, from, to, region)),
+    ]);
+    return [...tv.flat(), ...movies.flat()];
+  }
+
+  /* AniList: anime airing schedule, key ki zarurat nahi */
+  async function loadAnime({ from, to }) {
+    const query = `query($p:Int,$a:Int,$b:Int){Page(page:$p,perPage:50){pageInfo{hasNextPage}
+      airingSchedules(airingAt_greater:$a,airingAt_lesser:$b,sort:TIME){episode airingAt
+      media{id title{english romaji} coverImage{large} siteUrl popularity averageScore isAdult description(asHtml:false)
+      externalLinks{site type}}}}}`;
+    const a = Math.floor(new Date(from + 'T00:00:00') / 1000) - 1;
+    const b = Math.floor(new Date(to + 'T23:59:59') / 1000) + 1;
+    const items = [];
+    for (let p = 1; p <= 14; p++) {
+      const r = await getJSON(ANILIST, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ query, variables: { p, a, b } }),
+      });
+      for (const s of r.data.Page.airingSchedules) {
+        const m = s.media;
+        if (!m || m.isAdult || m.popularity < 1500) continue;
+        const names = (m.externalLinks || []).filter(l => l.type === 'STREAMING').map(l => l.site);
+        items.push({
+          uid: `anime-${m.id}-${s.episode}`, follow: `anime-${m.id}`, type: 'anime', date: ymd(new Date(s.airingAt * 1000)),
+          at: s.airingAt * 1000, title: m.title.english || m.title.romaji, sub: `Episode ${s.episode}`,
+          poster: m.coverImage.large, rating: (m.averageScore || 0) / 10, pop: m.popularity / 500,
+          platforms: platformsOf(names), provider: names[0] || '',
+          overview: (m.description || '').replace(/<[^>]*>/g, ''), link: m.siteUrl,
+        });
+      }
+      if (!r.data.Page.pageInfo.hasNextPage) break;
+    }
+    return items;
+  }
+
+  g.SD = { PLATFORMS, ymd, addDays, tmdb, loadTMDB, loadAnime };
+})(globalThis);
