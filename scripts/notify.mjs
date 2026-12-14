@@ -20,16 +20,15 @@ const failed = results.filter(r => r.status === 'rejected').map(r => r.reason.me
 
 const line = i => `• ${i.title} — ${i.sub}` + (i.provider ? ` (${i.provider})` : '') +
   (i.at ? ` @ ${new Date(i.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : '');
-const top = list => list.sort((a, b) => b.pop - a.pop).slice(0, 8).map(line);
+const top = list => list.sort((a, b) => b.pop - a.pop).slice(0, 5).map(line);
 const section = (title, list) => list.length ? [`\n${title}`, ...list] : [];
 
 const msg = [
   `🎬 StreamDrop · ${today}`,
   ...section('⭐ Tumhari watchlist — aaj', items.filter(i => follows.has(i.follow) && i.date === today).map(line)),
   ...section('⏰ Watchlist — kal', items.filter(i => follows.has(i.follow) && i.date === tomorrow).map(line)),
-  ...section('🍿 Movies aaj', top(items.filter(i => i.type === 'movie' && i.date === today))),
-  ...section('📺 Series aaj', top(items.filter(i => i.type === 'series' && i.date === today && i.platforms.length))),
-  ...section('⛩️ Anime aaj', top(items.filter(i => i.type === 'anime' && i.date === today))),
+  ...SD.SECTIONS.flatMap(([k, name]) => section(`${name} aaj`,
+    top(items.filter(i => SD.section(i) === k && i.date === today && (k !== 'series' || i.platforms.length))))),
   ...(failed.length ? [`\n⚠️ Load error: ${failed.join(', ')}`] : []),
 ].join('\n').slice(0, 4000);
 

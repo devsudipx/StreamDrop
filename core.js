@@ -84,6 +84,9 @@
       ...[d.last_episode_to_air, d.next_episode_to_air].filter(e => e && e.air_date >= from && e.air_date <= to).map(e => e.season_number),
     ])];
     const names = [...providerNames(d, region), ...(d.networks || []).map(n => n.name)];
+    const n = d.next_episode_to_air;
+    const next = n?.air_date ? { uid: `tv-${id}-${n.season_number}-${n.episode_number}`, date: n.air_date,
+      sub: `S${pad(n.season_number)} E${pad(n.episode_number)}` } : null;
     const items = [];
     for (const s of seasons) {
       const season = await tmdb(key, `/tv/${id}/season/${s}`);
@@ -95,7 +98,7 @@
         const code = n => `E${pad(n)}`;
         const first = eps[0].episode_number, last = eps[eps.length - 1].episode_number;
         items.push({
-          uid: `tv-${id}-${s}-${first}`, lang: d.original_language, follow: `tv-${id}`, type: 'series', date, title: d.name,
+          uid: `tv-${id}-${s}-${first}`, lang: d.original_language, next, follow: `tv-${id}`, type: 'series', date, title: d.name,
           sub: `S${pad(s)} ${code(first)}${eps.length > 1 ? '–' + code(last) : ''}` + (first === 1 ? ' · New season' : ''),
           poster: d.poster_path ? IMG + d.poster_path : '', rating: d.vote_average, pop: d.popularity,
           platforms: platformsOf(names), provider: names[0] || '', overview: eps[0].overview || d.overview,
@@ -112,12 +115,12 @@
     const kinds = { 2: 'Theatre (limited)', 3: 'Theatre', 4: 'OTT / Digital', 6: 'TV' };
     let rel = list.map(r => ({ date: r.release_date.slice(0, 10), type: r.type }))
       .filter(r => kinds[r.type] && r.date >= from && r.date <= to);
-    if (!list.length && d.release_date >= from && d.release_date <= to) rel = [{ date: d.release_date, type: 0 }];
+    if (!list.length && d.release_date >= from && d.release_date <= to) rel = [{ date: d.release_date, type: 0 }]; // India date nahi mili to original date
     const names = providerNames(d, region);
     return rel.map(r => ({
       uid: `movie-${id}-${r.date}`, lang: d.original_language,
       anime: d.original_language === 'ja' && !!d.genres?.some(x => x.id === 16), follow: `movie-${id}`, type: 'movie', date: r.date, title: d.title,
-      sub: kinds[r.type] || 'Release', poster: d.poster_path ? IMG + d.poster_path : '',
+      sub: kinds[r.type] || 'Original release', poster: d.poster_path ? IMG + d.poster_path : '',
       rating: d.vote_average, pop: d.popularity, platforms: platformsOf(names), provider: names[0] || '',
       overview: d.overview, link: `https://www.themoviedb.org/movie/${id}`,
     }));
@@ -134,12 +137,18 @@
       discover(key, '/discover/movie', { ...rel, with_release_type: '2|3' }, pages + 1),
       discover(key, '/discover/movie', { ...rel, with_release_type: '4|6' }, pages + 1),
     ]);
+    const primary = { 'primary_release_date.gte': from, 'primary_release_date.lte': to, sort_by: 'popularity.desc' };
+    const [kTv, kMovie, animeMovie] = await Promise.all([
+      discover(key, '/discover/tv', { ...air, with_original_language: 'ko' }, pages),
+      discover(key, '/discover/movie', { ...primary, with_original_language: 'ko' }, pages),
+      discover(key, '/discover/movie', { ...primary, with_original_language: 'ja', with_genres: 16 }, pages),
+    ]);
     const followed = t => follows.filter(f => f.startsWith(t + '-')).map(f => Number(f.split('-')[1]));
     const isAnime = x => x.genre_ids?.includes(16) && x.original_language === 'ja';
     const ids = (lists, t) => [...new Set([...followed(t), ...lists.flat().filter(x => t === 'movie' || !isAnime(x)).map(x => x.id)])];
     const [tv, movies] = await Promise.all([
-      pool(ids([tvOtt, tvLocal], 'tv'), id => showEpisodes(key, id, from, to, region)),
-      pool(ids([mvTheatre, mvOtt], 'movie'), id => movieItem(key, id, from, to, region)),
+      pool(ids([tvOtt, tvLocal, kTv], 'tv'), id => showEpisodes(key, id, from, to, region)),
+      pool(ids([mvTheatre, mvOtt, kMovie, animeMovie], 'movie'), id => movieItem(key, id, from, to, region)),
     ]);
     return [...tv.flat(), ...movies.flat()];
   }
@@ -148,7 +157,7 @@
   async function loadAnime({ from, to }, onPart) {
     const query = `query($p:Int,$a:Int,$b:Int){Page(page:$p,perPage:50){pageInfo{hasNextPage}
       airingSchedules(airingAt_greater:$a,airingAt_lesser:$b,sort:TIME){episode airingAt
-      media{id title{english romaji} coverImage{large} siteUrl popularity averageScore isAdult description(asHtml:false)
+      media{id format countryOfOrigin nextAiringEpisode{airingAt episode} title{english romaji} coverImage{large} siteUrl popularity averageScore isAdult description(asHtml:false)
       externalLinks{site type}}}}}`;
     const a = Math.floor(new Date(from + 'T00:00:00') / 1000) - 1;
     const b = Math.floor(new Date(to + 'T23:59:59') / 1000) + 1;
@@ -163,8 +172,11 @@
         if (!m || m.isAdult || m.popularity < 1500) continue;
         const names = (m.externalLinks || []).filter(l => l.type === 'STREAMING').map(l => l.site);
         items.push({
-          uid: `anime-${m.id}-${s.episode}`, lang: 'ja', follow: `anime-${m.id}`, type: 'anime', date: ymd(new Date(s.airingAt * 1000)),
-          at: s.airingAt * 1000, title: m.title.english || m.title.romaji, sub: `Episode ${s.episode}`,
+          uid: `anime-${m.id}-${s.episode}`, lang: { CN: 'zh', KR: 'ko', TW: 'zh' }[m.countryOfOrigin] || 'ja',
+          movie: m.format === 'MOVIE', next: m.nextAiringEpisode && m.format !== 'MOVIE' ? {
+            uid: `anime-${m.id}-${m.nextAiringEpisode.episode}`, sub: `Episode ${m.nextAiringEpisode.episode}`,
+            at: m.nextAiringEpisode.airingAt * 1000, date: ymd(new Date(m.nextAiringEpisode.airingAt * 1000)) } : null, follow: `anime-${m.id}`, type: 'anime', date: ymd(new Date(s.airingAt * 1000)),
+          at: s.airingAt * 1000, title: m.title.english || m.title.romaji, sub: m.format === 'MOVIE' ? 'Movie premiere' : `Episode ${s.episode}`,
           poster: m.coverImage.large, rating: (m.averageScore || 0) / 10, pop: m.popularity / 500,
           platforms: platformsOf(names), provider: names[0] || '',
           overview: (m.description || '').replace(/<[^>]*>/g, ''), link: m.siteUrl,
@@ -176,5 +188,10 @@
     return items;
   }
 
-  g.SD = { PLATFORMS, ymd, addDays, tmdb, loadTMDB, loadAnime };
+  const isAnime = i => i.type === 'anime' || !!i.anime;
+  const isMovie = i => i.type === 'movie' || !!i.movie;
+  const section = i => isAnime(i) ? (isMovie(i) ? 'am' : 'as') : i.lang === 'ko' ? (isMovie(i) ? 'km' : 'kd') : isMovie(i) ? 'movie' : 'series';
+  const SECTIONS = [['movie', 'Movies'], ['series', 'Series'], ['as', 'Anime Series'], ['am', 'Anime Movies'], ['kd', 'K-Drama'], ['km', 'K-Movies']];
+
+  g.SD = { section, SECTIONS, PLATFORMS, ymd, addDays, tmdb, loadTMDB, loadAnime };
 })(globalThis);
