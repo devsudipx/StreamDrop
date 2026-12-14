@@ -6,46 +6,92 @@ const store = {
 };
 
 const today = SD.ymd(new Date());
-const state = { date: today, filter: 'all', q: '', items: [], loading: false, errors: [] };
-let watch = store.get('watch', {});      // { 'tv-1': {title, poster} }
+const thisYear = Number(today.slice(0, 4));
+const MIN = '2000-01-01', MAX = `${thisYear + 2}-12-31`;
+const state = { date: today, filter: 'all', lang: store.get('lang', ''), q: '', items: [], loading: false, errors: [] };
+let watch = store.get('watch', {});   // { 'tv-1': {title, poster, events: {uid: item}} }
 let notified = store.get('notified', {});
-const range = () => ({ from: SD.addDays(today, -3), to: SD.addDays(today, 14) });
 
-const FILTERS = [['all', 'All'], ['watch', '★ Watchlist'], ['movie', 'Movies'], ['series', 'Series'], ['anime', 'Anime'],
+const LANGS = [['', 'All languages'], ['hi', 'Hindi'], ['en', 'English'], ['ta', 'Tamil'], ['te', 'Telugu'], ['ml', 'Malayalam'],
+  ['kn', 'Kannada'], ['bn', 'Bengali'], ['mr', 'Marathi'], ['pa', 'Punjabi'], ['ko', 'Korean'], ['ja', 'Japanese']];
+const langName = c => LANGS.find(l => l[0] === c)?.[1] || (c || '').toUpperCase();
+const FILTERS = [['all', 'All'], ['movie', 'Movies'], ['series', 'Series'], ['anime', 'Anime'], ['watch', 'Watchlist'],
   ...SD.PLATFORMS.map(p => [p[0], p[1]])];
-const matches = (i, f) => f === 'all' || (f === 'watch' ? !!watch[i.follow] : i.type === f || i.platforms.includes(f));
+
+const useLang = () => state.lang && !['anime', 'watch'].includes(state.filter);
+const matches = (i, f) => f === 'all' || (f === 'watch' ? !!watch[i.follow] : i.type === f || (f === 'anime' && i.anime) || i.platforms.includes(f));
+const visible = i => matches(i, state.filter) && (!useLang() || i.lang === state.lang);
+const upcoming = i => i.at ? i.at > Date.now() : i.date > today;
+const fmt = (d, o) => new Date(d + 'T12:00').toLocaleDateString('en-IN', o);
+const saved = () => Object.values(watch).flatMap(w => Object.values(w.events || {}));
+
+/* ---------- data: ek baar me ek month ---------- */
+function monthRange(date) {
+  const [y, m] = date.split('-').map(Number);
+  const from = SD.ymd(new Date(y, m - 1, 1)), end = SD.ymd(new Date(y, m, 0));
+  return { from, end, to: SD.addDays(end, 1) }; // +1 din taaki "kal release" alert month end pe bhi aaye
+}
+
+const memory = new Map();
+let seq = 0;
+
+function remember(items) {
+  let changed = false;
+  for (const i of items) {
+    const w = watch[i.follow];
+    if (w && i.date >= today) { (w.events ||= {})[i.uid] = i; changed = true; }
+  }
+  if (changed) store.set('watch', watch);
+}
 
 async function load(force) {
-  const key = store.get('key', '');
-  const cache = store.get('cache', null);
-  const stamp = `${today}|${!!key}|${store.get('region', 'IN')}`;
-  if (!force && cache && cache.stamp === stamp && Date.now() - cache.at < 3 * 3600e3) {
-    state.items = cache.items; render(); checkAlerts(); return;
+  const run = ++seq;
+  const key = store.get('key', ''), region = store.get('region', 'IN');
+  const { from, to } = monthRange(state.date);
+  const parts = {};
+  state.loading = true; state.errors = []; state.items = []; render();
+
+  const show = (name, items) => {
+    parts[name] = items; remember(items);
+    if (run === seq) { state.items = Object.values(parts).flat(); render(); }
+  };
+  async function source(name, id, fn) {
+    const hit = memory.get(id) || store.get('c_' + name, null);
+    if (!force && hit && hit.id === id && Date.now() - hit.at < 3 * 3600e3) return show(name, hit.items);
+    try {
+      const items = await fn();
+      const entry = { id, at: Date.now(), items };
+      memory.set(id, entry); store.set('c_' + name, entry); show(name, items);
+    } catch (e) {
+      if (run !== seq) return;
+      state.errors.push(e.message === 'BAD_KEY' ? 'TMDB key galat hai. Settings me dobara daalo.'
+        : e.message === 'NETWORK' && name === 'tmdb' ? 'TMDB connect nahi ho raha. DNS 1.1.1.1 ya VPN try karo.'
+        : `${name === 'tmdb' ? 'TMDB' : 'Anime'} poora load nahi hua (${e.message}). Thodi der baad Refresh karo.`);
+    }
   }
-  state.loading = true; state.errors = []; render();
-  const jobs = [SD.loadAnime(range()).then(add, e => fail('Anime (AniList)', e))];
-  if (key) jobs.push(SD.loadTMDB(key, { ...range(), region: store.get('region', 'IN'), follows: Object.keys(watch) })
-    .then(add, e => fail('TMDB', e)));
-  const fresh = [];
-  function add(items) { fresh.push(...items); state.items = [...fresh]; render(); }
-  function fail(src, e) {
-    state.errors.push(e.message === 'BAD_KEY' ? 'TMDB key galat hai. Settings me dobara daalo.'
-      : e.message === 'NETWORK' && src === 'TMDB' ? 'TMDB connect nahi ho raha. Kuch Indian ISP ise block karte hain: DNS 1.1.1.1 ya VPN try karo.'
-      : `${src} load nahi hua (${e.message}). Thodi der baad Refresh karo.`);
-  }
+
+  const jobs = [source('anime', `anime|${from}`, () => SD.loadAnime({ from, to }, part => show('anime', part)))];
+  if (key) jobs.push(source('tmdb', `tmdb|${from}|${region}|${state.lang}`, () =>
+    SD.loadTMDB(key, { from, to, region, lang: state.lang, follows: Object.keys(watch) })));
   await Promise.all(jobs);
-  state.loading = false;
-  if (!state.errors.length) store.set('cache', { stamp, at: Date.now(), items: fresh });
-  render(); checkAlerts();
+  if (run !== seq) return;
+  state.loading = false; render(); checkAlerts();
 }
 
-function dayLabel(d) {
-  if (d === today) return 'Today';
-  if (d === SD.addDays(today, 1)) return 'Tomorrow';
-  if (d === SD.addDays(today, -1)) return 'Yesterday';
-  return new Date(d + 'T12:00').toLocaleDateString('en-IN', { weekday: 'short' });
+function pick(date) {
+  if (!date || date < MIN || date > MAX) return render();
+  const newMonth = date.slice(0, 7) !== state.date.slice(0, 7);
+  state.date = date; state.q = ''; $('#search').value = '';
+  if (state.filter === 'watch') state.filter = 'all';
+  newMonth ? load() : render();
 }
 
+function shiftMonth(year, month) { // month 1-12
+  const day = Math.min(Number(state.date.slice(8)), new Date(year, month, 0).getDate());
+  pick(SD.ymd(new Date(year, month - 1, day)));
+}
+
+/* ---------- UI ---------- */
 function countdown(i) {
   if (i.at) {
     const ms = i.at - Date.now();
@@ -59,48 +105,62 @@ function countdown(i) {
 }
 
 function card(i) {
-  const on = !!watch[i.follow];
+  const on = !!watch[i.follow], up = upcoming(i);
   const names = i.platforms.map(p => SD.PLATFORMS.find(x => x[0] === p)[1]);
+  const where = names.join(', ') || i.provider || (i.sub.startsWith('Theatre') ? 'Cinema hall' : 'Platform TBA');
+  const actions = (up || on) ? `<div class="actions">
+      <button class="btn ${on ? '' : 'primary'}" data-follow="${esc(i.follow)}" data-uid="${esc(i.uid)}">${on ? '✓ Following' : 'Notify me'}</button>
+      ${up ? `<button class="btn icon" data-cal="${esc(i.uid)}" title="Phone calendar me add karo" aria-label="Add to calendar">📅</button>` : ''}</div>` : '';
   return `<article class="card">
     <a href="${esc(i.link)}" target="_blank" rel="noopener" class="poster">
       ${i.poster ? `<img src="${esc(i.poster)}" alt="" loading="lazy">` : '<span>No poster</span>'}
-      <b class="tag ${i.type}">${i.type}</b></a>
+      <b class="tag">${i.type}</b></a>
     <div class="info">
       <h3 title="${esc(i.overview)}">${esc(i.title)}</h3>
       <p>${esc(i.sub)}${i.rating ? ` · ★ ${i.rating.toFixed(1)}` : ''}</p>
-      <p class="plat">${esc(names.join(', ') || i.provider || 'Platform TBA')}</p>
-      <p class="count" data-uid="${esc(i.uid)}">${countdown(i)}</p>
-      <div class="row">
-        <button class="${on ? 'on' : ''}" data-follow="${esc(i.follow)}">${on ? '✓ Following' : '🔔 Notify me'}</button>
-        <button data-cal="${esc(i.uid)}" title="Phone calendar me add karo">📅</button>
-      </div>
+      <p>${esc(where)}${i.lang ? ' · ' + esc(langName(i.lang)) : ''}</p>
+      <p class="count ${up ? 'up' : ''}" data-uid="${esc(i.uid)}">${state.filter === 'watch' || state.q ? esc(fmt(i.date, { day: 'numeric', month: 'short' })) + ' · ' : ''}${countdown(i)}</p>
+      ${actions}
     </div></article>`;
 }
 
-function render() {
-  const { from, to } = range();
-  const searching = state.q.length > 0;
-  let strip = '';
-  for (let d = from; d <= to; d = SD.addDays(d, 1)) {
-    const n = state.items.filter(i => i.date === d && matches(i, state.filter)).length;
-    strip += `<button data-date="${d}" class="${d === state.date ? 'on' : ''}">
-      <small>${dayLabel(d)}</small><strong>${new Date(d + 'T12:00').getDate()}</strong><small>${n}</small></button>`;
-  }
-  $('#dates').innerHTML = strip;
-  $('#filters').innerHTML = FILTERS.map(([k, l]) => `<button data-filter="${k}" class="${k === state.filter ? 'on' : ''}">${l}</button>`).join('');
-
-  let list = state.items.filter(i => matches(i, state.filter) &&
-    (searching ? i.title.toLowerCase().includes(state.q) : i.date === state.date));
-  list.sort((a, b) => (watch[b.follow] ? 1 : 0) - (watch[a.follow] ? 1 : 0) || a.date.localeCompare(b.date) || (a.at || 0) - (b.at || 0) || b.pop - a.pop);
-  $('#grid').innerHTML = list.map(card).join('') ||
-    `<p class="empty">${state.loading ? 'Load ho raha hai…' : 'Is din / filter me kuch nahi mila.'}</p>`;
-
-  const msgs = [...state.errors];
-  if (!store.get('key', '')) msgs.push('Movies aur series ke liye ⚙️ Settings me free TMDB API key daalo. Anime bina key ke chal raha hai.');
-  if (state.loading) msgs.push('Data aa raha hai, pehli baar me thoda time lagta hai…');
-  $('#status').innerHTML = msgs.map(m => `<div>${esc(m)}</div>`).join('');
+function chart() {
+  const { from, end } = monthRange(state.date);
+  const days = [];
+  for (let d = from; d <= end; d = SD.addDays(d, 1)) days.push([d, state.items.filter(i => i.date === d && visible(i)).length]);
+  const max = Math.max(1, ...days.map(d => d[1]));
+  $('#bars').innerHTML = days.map(([d, n]) => `<button data-date="${d}" class="bar ${d === state.date ? 'on' : ''} ${d === today ? 'today' : ''}"
+    title="${fmt(d, { day: 'numeric', month: 'short' })}: ${n}" aria-label="${d}, ${n} releases"><i style="height:${Math.max(3, n / max * 100)}%"></i></button>`).join('');
+  $('#axis').innerHTML = [1, 10, 20, days.length].map(n => `<span>${n}</span>`).join('');
+  const n = days.find(d => d[0] === state.date)[1];
+  $('#big').textContent = n;
+  $('#bigText').textContent = `releases on ${fmt(state.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}`;
 }
 
+function render() {
+  const y = Number(state.date.slice(0, 4)), m = Number(state.date.slice(5, 7));
+  $('#year').value = y; $('#month').value = m; $('#date').value = state.date; $('#lang').value = state.lang;
+  $('#lang').disabled = ['anime', 'watch'].includes(state.filter);
+  $('#filters').innerHTML = FILTERS.map(([k, l]) => `<button data-filter="${k}" class="chip ${k === state.filter ? 'on' : ''}">${l}</button>`).join('');
+  chart();
+
+  let list;
+  if (state.filter === 'watch') list = saved().filter(i => i.date >= today);
+  else list = state.items.filter(i => visible(i) && (state.q ? i.title.toLowerCase().includes(state.q) : i.date === state.date));
+  if (state.filter === 'watch' && state.q) list = list.filter(i => i.title.toLowerCase().includes(state.q));
+  list.sort((a, b) => a.date.localeCompare(b.date) || (watch[b.follow] ? 1 : 0) - (watch[a.follow] ? 1 : 0) || (a.at || 0) - (b.at || 0) || b.pop - a.pop);
+
+  $('#heading').textContent = state.filter === 'watch' ? 'Tumhari watchlist' : state.q ? 'Search result (is month me)' : fmt(state.date, { day: 'numeric', month: 'long', year: 'numeric' });
+  $('#grid').innerHTML = list.map(card).join('') || `<p class="empty">${state.loading ? 'Load ho raha hai…'
+    : state.filter === 'watch' ? 'Abhi koi upcoming release follow nahi ki. Aage ki date chuno aur Notify me dabao.' : 'Is din / filter me kuch nahi mila.'}</p>`;
+
+  const msgs = [...state.errors];
+  if (!store.get('key', '')) msgs.push('Movies aur series ke liye Settings me free TMDB API key daalo. Anime bina key ke chal raha hai.');
+  if (state.loading) msgs.push('Data aa raha hai, poore month me thoda time lagta hai…');
+  $('#status').innerHTML = msgs.map(t => `<div>${esc(t)}</div>`).join('');
+}
+
+/* ---------- alerts ---------- */
 async function notify(title, body, icon) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return false;
   try {
@@ -112,40 +172,30 @@ async function notify(title, body, icon) {
 }
 
 async function checkAlerts() {
-  for (const i of state.items) {
-    if (!watch[i.follow]) continue;
-    const tomorrow = SD.addDays(today, 1);
+  for (const i of saved()) {
     let kind = null;
-    if (i.at ? i.at <= Date.now() && i.date === today : i.date === today) kind = 'out';
-    else if (i.date === tomorrow) kind = 'soon';
+    if (i.date === today && (!i.at || i.at <= Date.now())) kind = 'out';
+    else if (i.date === SD.addDays(today, 1)) kind = 'soon';
     if (!kind || notified[i.uid + kind]) continue;
-    const ok = await notify(i.title, `${i.sub} — ${kind === 'out' ? 'aaj release ho gaya!' : 'kal release hoga'}`, i.poster);
-    if (ok) { notified[i.uid + kind] = today; store.set('notified', notified); }
+    notified[i.uid + kind] = today;
+    if (await notify(i.title, `${i.sub} — ${kind === 'out' ? 'aaj release ho gaya!' : 'kal release hoga'}`, i.poster)) store.set('notified', notified);
+    else delete notified[i.uid + kind];
   }
 }
 
 function toast(t) { const el = $('#toast'); el.textContent = t; el.className = 'show'; setTimeout(() => el.className = '', 3000); }
+const find = uid => state.items.find(x => x.uid === uid) || saved().find(x => x.uid === uid);
 
-async function toggleFollow(id) {
+async function toggleFollow(id, uid) {
   if (watch[id]) delete watch[id];
   else {
-    const i = state.items.find(x => x.follow === id);
-    watch[id] = { title: i.title, poster: i.poster };
+    const i = find(uid);
+    watch[id] = { title: i.title, poster: i.poster, events: {} };
+    remember(state.items);
     if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
     toast(window.Notification?.permission === 'granted' ? 'Watchlist me add ho gaya, alert milega' : 'Add ho gaya. Notification permission band hai.');
   }
   store.set('watch', watch); render(); checkAlerts();
-}
-
-function addCalendar(uid) {
-  const i = state.items.find(x => x.uid === uid);
-  const z = d => new Date(d).toISOString().replace(/[-:]|\.\d{3}/g, '');
-  const start = i.at || new Date(i.date + 'T09:00').getTime();
-  const txt = s => s.replace(/[\;,]/g, '\\$&').replace(/\n/g, ' ');
-  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//StreamDrop//EN', 'BEGIN:VEVENT', `UID:${i.uid}@streamdrop`,
-    `DTSTAMP:${z(Date.now())}`, `DTSTART:${z(start)}`, `DTEND:${z(start + 1800e3)}`, `SUMMARY:${txt(i.title + ' · ' + i.sub)}`,
-    'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', `DESCRIPTION:${txt(i.title)}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
-  download(`${i.uid}.ics`, ics, 'text/calendar');
 }
 
 function download(name, text, type) {
@@ -154,27 +204,55 @@ function download(name, text, type) {
   a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+function addCalendar(uid) {
+  const i = find(uid);
+  const z = d => new Date(d).toISOString().replace(/[-:]|\.\d{3}/g, '');
+  const start = i.at || new Date(i.date + 'T09:00').getTime();
+  const txt = s => s.replace(/[\;,]/g, '\\$&').replace(/\n/g, ' ');
+  download(`${i.uid}.ics`, ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//StreamDrop//EN', 'BEGIN:VEVENT', `UID:${i.uid}@streamdrop`,
+    `DTSTAMP:${z(Date.now())}`, `DTSTART:${z(start)}`, `DTEND:${z(start + 1800e3)}`, `SUMMARY:${txt(i.title + ' · ' + i.sub)}`,
+    'BEGIN:VALARM', 'TRIGGER:PT0M', 'ACTION:DISPLAY', `DESCRIPTION:${txt(i.title)}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n'), 'text/calendar');
+}
+
+/* ---------- events ---------- */
+$('#year').innerHTML = Array.from({ length: thisYear + 3 - 2000 }, (_, n) => `<option>${thisYear + 2 - n}</option>`).join('');
+$('#month').innerHTML = Array.from({ length: 12 }, (_, n) => `<option value="${n + 1}">${new Date(2000, n, 1).toLocaleDateString('en-IN', { month: 'long' })}</option>`).join('');
+$('#lang').innerHTML = LANGS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+$('#date').min = MIN; $('#date').max = MAX;
+
+const ym = () => [Number($('#year').value), Number($('#month').value)];
+$('#year').onchange = $('#month').onchange = () => shiftMonth(...ym());
+$('#date').onchange = e => pick(e.target.value);
+$('#prev').onclick = () => pick(SD.addDays(state.date, -1));
+$('#next').onclick = () => pick(SD.addDays(state.date, 1));
+$('#today').onclick = () => pick(today);
+$('#lang').onchange = e => { state.lang = e.target.value; store.set('lang', state.lang); load(); };
+
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
-  if (d.date) { state.date = d.date; state.q = ''; $('#search').value = ''; render(); }
+  if (d.date) pick(d.date);
   else if (d.filter) { state.filter = d.filter; render(); }
-  else if (d.follow) toggleFollow(d.follow);
+  else if (d.follow) toggleFollow(d.follow, d.uid);
   else if (d.cal) addCalendar(d.cal);
 });
 $('#search').addEventListener('input', e => { state.q = e.target.value.trim().toLowerCase(); render(); });
 $('#refresh').onclick = () => load(true);
+$('#theme').onclick = () => {
+  const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = t; store.set('theme', t);
+};
+document.documentElement.dataset.theme = store.get('theme', 'dark');
 $('#settingsBtn').onclick = () => { $('#key').value = store.get('key', ''); $('#region').value = store.get('region', 'IN'); $('#settings').showModal(); };
 $('#save').onclick = () => { store.set('key', $('#key').value.trim()); store.set('region', $('#region').value); $('#settings').close(); load(true); };
 $('#export').onclick = () => download('watchlist.json', JSON.stringify(Object.entries(watch).map(([id, v]) => ({ id, title: v.title })), null, 2), 'application/json');
 
-async function background() {
-  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
-  try { await navigator.serviceWorker.register('sw.js'); } catch {}
-}
+// purane events saaf karo
+for (const w of Object.values(watch)) for (const [uid, i] of Object.entries(w.events || {})) if (i.date < today) delete w.events[uid];
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 setInterval(() => {
-  document.querySelectorAll('.count').forEach(el => { const i = state.items.find(x => x.uid === el.dataset.uid); if (i) el.textContent = countdown(i); });
+  document.querySelectorAll('.count.up').forEach(el => { const i = find(el.dataset.uid); if (i?.at) el.textContent = countdown(i); });
   checkAlerts();
 }, 60000);
-setInterval(() => load(), 30 * 60000);
-background(); load();
+load(); checkAlerts();

@@ -1,67 +1,131 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#0b0d14">
+<meta name="theme-color" content="#141414">
 <title>StreamDrop — Release Calendar</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0b0d14;--card:#151925;--line:#252b3d;--text:#eef0f7;--mute:#98a0b8;--acc:#ff4d6d}
+:root{--bg:#141414;--panel:#19191b;--soft:#222225;--line:#303033;--bar:#35343a;--text:#ededed;--mute:#a1a1a6;--amber:#f0a43c;--btn:#ededed;--btnText:#141414;color-scheme:dark}
+:root[data-theme=light]{--bg:#fafafa;--panel:#fff;--soft:#f0f0f1;--line:#e2e2e5;--bar:#d6d5db;--text:#161616;--mute:#63636a;--amber:#d98512;--btn:#161616;--btnText:#fff;color-scheme:light}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--text);font:14px/1.45 system-ui,sans-serif;padding:0 16px 40px;max-width:1200px;margin:auto}
-header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:16px 0}
-h1{font-size:22px;margin-right:auto}h1 span{color:var(--acc)}
-input,select{background:var(--card);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 12px;font:inherit}
-button{background:var(--card);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:8px 12px;cursor:pointer;font:inherit}
-button.on{background:var(--acc);border-color:var(--acc);color:#fff}
-.strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:10px;scrollbar-width:thin}
-.strip button{flex:0 0 auto}
-#dates button{min-width:66px;display:flex;flex-direction:column;align-items:center}
-#dates strong{font-size:20px}
-#status div{background:#2a2030;border:1px solid #4a3045;border-radius:10px;padding:10px 12px;margin:6px 0}
-#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;margin-top:12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
-.poster{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:2/3;background:#1d2233;color:var(--mute);text-decoration:none}
+body{background:var(--bg);color:var(--text);font:14px/1.5 Geist,system-ui,sans-serif}
+.wrap{max-width:1168px;margin:auto;padding:0 16px}
+button,input,select{font:inherit;color:var(--text)}
+button{cursor:pointer}button:disabled,select:disabled{opacity:.4}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.btn{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font-weight:500}
+.btn.primary{background:var(--btn);color:var(--btnText);border-color:var(--btn)}
+.btn.icon{padding:8px 11px}
+input,select{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+header{display:flex;align-items:center;gap:8px;padding:14px 0}
+.logo{display:flex;align-items:center;gap:9px;font-weight:600;font-size:17px;margin-right:auto}
+.logo img{width:18px;height:18px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:64px;align-items:center;padding:48px 0}
+h1{font-size:clamp(34px,5vw,60px);line-height:1.08;letter-spacing:-.025em;font-weight:600}
+.lead{color:var(--mute);font-size:17px;line-height:1.65;margin:22px 0 26px;max-width:480px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.phead{display:flex;justify-content:space-between;padding:11px 20px;border-bottom:1px solid var(--line);color:var(--mute);font-size:12px}
+.phead b{color:var(--text)}
+.pbody{padding:20px}
+.big{font-size:34px;font-weight:600;line-height:1;color:var(--text)}
+.pbody p{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;color:var(--mute);font-size:13px}
+#bars{display:flex;gap:3px;height:140px;margin-top:18px;border-bottom:1px solid var(--line)}
+.bar{flex:1;min-width:0;background:none;border:0;display:flex;align-items:flex-end}
+.bar i{width:100%;background:var(--bar);border-radius:2px 2px 0 0}
+.bar:hover i{background:var(--mute)}
+.bar.today i{box-shadow:inset 0 2px 0 var(--amber)}
+.bar.on i{background:var(--amber)}
+#axis{display:flex;justify-content:space-between;color:var(--mute);font:11px 'Geist Mono',monospace;margin-top:8px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line);padding:14px 20px}
+.controls select,.controls input{flex:1 1 120px}
+.filters{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px;scrollbar-width:thin}
+.chip{flex:0 0 auto;background:transparent;border:1px solid var(--line);border-radius:8px;padding:7px 14px;color:var(--mute)}
+.chip.on{background:var(--btn);border-color:var(--btn);color:var(--btnText);font-weight:500}
+.tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0}
+h2{font-size:20px;font-weight:600;margin-right:auto}
+#search{flex:0 1 260px}
+#status div{border:1px solid var(--line);border-left:3px solid var(--amber);background:var(--panel);border-radius:8px;padding:10px 14px;margin:8px 0;color:var(--mute)}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:16px;margin-top:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.card:hover{border-color:var(--mute)}
+.poster{position:relative;display:flex;align-items:center;justify-content:center;aspect-ratio:2/3;background:var(--soft);color:var(--mute);text-decoration:none;border-bottom:1px solid var(--line)}
 .poster img{width:100%;height:100%;object-fit:cover}
-.tag{position:absolute;top:8px;left:8px;font-size:10px;text-transform:uppercase;padding:3px 7px;border-radius:6px;background:#2563eb;color:#fff}
-.tag.anime{background:#9333ea}.tag.movie{background:#d97706}
-.info{padding:10px;display:flex;flex-direction:column;gap:3px;flex:1}
-h3{font-size:14px;line-height:1.3}
-p{color:var(--mute);font-size:12px}.plat{color:#7dd3fc}.count{color:#86efac;font-weight:600}
-.row{display:flex;gap:6px;margin-top:auto;padding-top:6px}.row button{font-size:12px;padding:6px 8px}.row button:first-child{flex:1}
-.empty{grid-column:1/-1;text-align:center;padding:50px 0}
-dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:20px;width:min(420px,92vw);margin:auto}
-dialog::backdrop{background:#000a}
-dialog input,dialog select{width:100%;margin:6px 0 12px}
-a{color:#7dd3fc}
-footer{margin-top:30px;color:var(--mute);font-size:12px}
-#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--acc);padding:10px 16px;border-radius:10px;opacity:0;pointer-events:none;transition:.3s}
+.tag{position:absolute;top:8px;left:8px;font:11px 'Geist Mono',monospace;padding:2px 8px;border-radius:6px;background:#141414d9;color:#ededed;border:1px solid #ffffff22}
+.info{padding:12px;display:flex;flex-direction:column;gap:3px;flex:1}
+h3{font-size:14px;font-weight:600;line-height:1.35}
+.info p{color:var(--mute);font-size:12px}
+.info .count{font-family:'Geist Mono',monospace}.info .count.up{color:var(--amber)}
+.actions{display:flex;gap:6px;margin-top:auto;padding-top:8px}
+.actions .btn{font-size:13px;padding:7px 10px}.actions .btn:first-child{flex:1}
+.empty{grid-column:1/-1;text-align:center;color:var(--mute);padding:56px 0;border:1px dashed var(--line);border-radius:14px}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:22px;width:min(420px,92vw);margin:auto}
+dialog::backdrop{background:#000b}
+dialog input,dialog select{width:100%;margin:6px 0 10px}
+dialog .actions{margin-bottom:4px}
+a{color:var(--amber)}
+footer{border-top:1px solid var(--line);margin-top:48px;padding:20px 0 32px;color:var(--mute);font-size:12px}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--btn);color:var(--btnText);padding:10px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:.25s;width:max-content;max-width:90vw}
 #toast.show{opacity:1}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr);gap:24px;padding:20px 0 28px}.lead{margin:12px 0 0;font-size:15px}#grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}#search{flex:1 1 100%}}
 </style>
 </head>
 <body>
-<header>
-  <h1>🎬 Stream<span>Drop</span></h1>
-  <input id="search" type="search" placeholder="Search (-3 se +14 din)">
-  <button id="refresh" title="Refresh">🔄</button>
-  <button id="settingsBtn">⚙️ Settings</button>
-</header>
-<nav id="dates" class="strip"></nav>
-<nav id="filters" class="strip"></nav>
-<div id="status"></div>
-<main id="grid"></main>
+<div class="wrap">
+  <header>
+    <div class="logo"><img src="icon.svg" alt="">StreamDrop</div>
+    <button class="btn icon" id="theme" aria-label="Light ya dark theme">☼</button>
+    <button class="btn icon" id="refresh" aria-label="Refresh">↻</button>
+    <button class="btn primary" id="settingsBtn">Settings</button>
+  </header>
+
+  <section class="hero">
+    <div>
+      <h1>Har release, sahi date par</h1>
+      <p class="lead">Movies, web series episodes aur anime ek hi calendar me. Koi bhi date chuno, aur aane wali release pe Notify me lagao.</p>
+    </div>
+    <div class="panel">
+      <div class="phead"><span><b>Releases</b> · Daily</span><span>IST</span></div>
+      <div class="pbody">
+        <p><span class="big" id="big">0</span><span id="bigText"></span></p>
+        <div id="bars"></div>
+        <div id="axis"></div>
+      </div>
+      <div class="controls">
+        <button class="btn icon" id="prev" aria-label="Pichhla din">‹</button>
+        <input type="date" id="date" aria-label="Date">
+        <button class="btn icon" id="next" aria-label="Agla din">›</button>
+        <select id="month" aria-label="Month"></select>
+        <select id="year" aria-label="Year"></select>
+        <button class="btn" id="today">Today</button>
+      </div>
+    </div>
+  </section>
+
+  <nav id="filters" class="filters"></nav>
+  <div class="tools">
+    <h2 id="heading"></h2>
+    <select id="lang" aria-label="Original language"></select>
+    <input id="search" type="search" placeholder="Is month me search karo">
+  </div>
+  <div id="status"></div>
+  <main id="grid"></main>
+
+  <footer>This product uses the TMDB API but is not endorsed or certified by TMDB. Anime data: AniList. Streaming availability: JustWatch. Language filter original language ke hisaab se hai.</footer>
+</div>
+
 <dialog id="settings">
   <h3>Settings</h3>
   <p><a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">Free TMDB API key yahan se lo</a>. Key sirf tumhare browser me save hoti hai.</p>
   <input id="key" type="password" placeholder="TMDB API Key ya Read Access Token">
   <select id="region"><option value="IN">India</option><option value="US">USA</option><option value="GB">UK</option></select>
-  <div class="row"><button id="save" class="on">Save</button><button id="export">⬇️ Export watchlist</button></div>
-  <form method="dialog" class="row"><button>Close</button></form>
+  <div class="actions"><button class="btn primary" id="save">Save</button><button class="btn" id="export">Export watchlist</button></div>
+  <form method="dialog" class="actions"><button class="btn">Close</button></form>
 </dialog>
 <div id="toast"></div>
-<footer>This product uses the TMDB API but is not endorsed or certified by TMDB. Anime data: AniList. Streaming availability: JustWatch.</footer>
 <script src="core.js"></script>
 <script src="app.js"></script>
 </body>
